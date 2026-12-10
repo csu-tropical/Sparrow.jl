@@ -46,7 +46,13 @@ workflow = P3RoninWorkflow(
     # Use this field to indicate valid echo
     valid_key = "DBZ",
 
-    ronin_config = "ronin_test_config.jld2"
+    ronin_config = "ronin_test_config.jld2",
+
+    # "P3" identifies N42 or N43 from each file name; use "N42" or "N43" to set it for every file.
+    aircraft = "P3",
+
+    # Apply the aircraft-specific P-3 reflectivity correction before Ronin QC.
+    apply_p3_dbz_offset = true
 )
 
 function workflow_step(workflow::P3RoninWorkflow, ::Type{P3QCStep}, input_dir::String, output_dir::String; start_time::DateTime, stop_time::DateTime, step_name::String, kwargs...)
