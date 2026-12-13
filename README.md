@@ -61,12 +61,6 @@ Pkg.add(["CairoMakie", "GeoMakie", "ColorSchemes", "Images"])
 
 Sparrow loads them automatically whenever they are installed; if they are missing, running a plot step raises an error naming the packages to install.
 
-#### Developing from Cloned Repositories
-
-If you want to actively develop or modify Sparrow or its companion packages, clone the repositories (Springsteel, Daisho, Ronin, Sparrow — all on GitHub under `csu-tropical`) and install them in development mode, in that dependency order. After cloning, in the REPL, go into Package mode by pressing `]`. You will see the REPL change color and indicate `pkg` mode. Install each module with `dev /path/to/Springsteel.jl`, `dev /path/to/Daisho.jl`, `dev /path/to/Ronin.jl`, then `dev /path/to/Sparrow.jl` in `pkg` mode (or the `Pkg.develop(path=...)` equivalent). This will update each module as changes are made to its source. You should see the dependencies being installed, and then the package will be precompiled. After installing, exit Package mode with ctrl-C. Add the plotting packages above too if your workflow needs them.
-
-Test to make sure the precompilation was successful by running `using Sparrow` in the REPL. If everything is successful then you should get no errors and it will just move to a new line.
-
 ### Installing the `sparrow` command
 
 Workflows are run with the `sparrow` launcher script that is bundled with the package. To copy it onto your PATH (default `~/.local/bin`), run:
@@ -223,7 +217,7 @@ If you use Sparrow.jl in your research, please cite:
 ```
 
 ## Acknowledgements
-Sparrow.jl development is supported by the NSF awards AGS-2113042, AGS-2331202, and AGS-2348448 and NOAA awards NA23OAR4590408, NA22OAR4590521, and NA25OARX459C023.
+Sparrow.jl development is supported by the NSF awards AGS-2113042, AGS-2331202, and AGS-2348448 and NOAA awards NA23OAR4590408, NA22OAR4590521, and NA25OARX459C023. Parts of this code base were generated using Claude LLM generative AI.
 
 ## Contact
 
