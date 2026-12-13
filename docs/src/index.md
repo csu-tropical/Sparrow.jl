@@ -21,14 +21,11 @@ Sparrow.jl is a flexible, distributed workflow system for processing radar data.
 
 ### Installation
 
-Springsteel and Ronin are registered packages; Daisho and Sparrow are installed directly from GitHub:
+Sparrow is a registered Julia package; its companion packages (Daisho, Ronin, Springsteel) are installed automatically as dependencies:
 
 ```julia
 using Pkg
-Pkg.add("Springsteel")
-Pkg.add(url="https://github.com/csu-tropical/Daisho.jl")
-Pkg.add("Ronin")
-Pkg.add(url="https://github.com/csu-tropical/Sparrow.jl")
+Pkg.add("Sparrow")
 ```
 
 Then install the `sparrow` launcher script onto your PATH (default `~/.local/bin`):

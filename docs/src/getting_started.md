@@ -6,18 +6,15 @@ This guide will walk you through installing Sparrow.jl and creating your first w
 
 ### Prerequisites
 
-Sparrow.jl requires Julia 1.6 or later. You can download Julia from [julialang.org](https://julialang.org/downloads/).
+Sparrow.jl requires Julia 1.10 or later. You can download Julia from [julialang.org](https://julialang.org/downloads/).
 
 ### Installing Sparrow.jl
 
-Most of Sparrow's dependencies are installed automatically. Two companion packages are registered (Springsteel and Ronin), while Daisho and Sparrow itself are installed directly from GitHub:
+Sparrow is registered in the Julia General registry. All of its dependencies, including the companion packages Daisho, Ronin and Springsteel, are installed automatically:
 
 ```julia
 using Pkg
-Pkg.add("Springsteel")
-Pkg.add(url="https://github.com/csu-tropical/Daisho.jl")
-Pkg.add("Ronin")
-Pkg.add(url="https://github.com/csu-tropical/Sparrow.jl")
+Pkg.add("Sparrow")
 ```
 
 ### Optional: Plotting

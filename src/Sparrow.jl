@@ -1,11 +1,10 @@
-__precompile__()
 module Sparrow
 
 # Sparrow.jl
 # Ship, Plane, and Anchored Radar Research and Operational Workflows
 
 using Daisho, Ronin
-using Dates, NCDatasets
+using Dates
 using Printf
 using Downloads
 using Distributed, DistributedData
@@ -60,7 +59,10 @@ function main(parsed_args)
     # Load the workflow file in Sparrow module scope on the main process
     # This ensures all @workflow_type and @workflow_step definitions live in Sparrow,
     # consistent with how workers load it, avoiding scope mismatches
-    workflow_file = parsed_args["workflow"]
+    # `include` resolves a relative path against the running script (the installed
+    # `sparrow` launcher), so resolve it against the working directory first
+    workflow_file = abspath(parsed_args["workflow"])
+    isfile(workflow_file) || msg_error("Workflow file $workflow_file does not exist")
     Base.include(Sparrow, workflow_file)
 
     # The workflow file defines a `workflow` variable in Sparrow module scope
@@ -130,10 +132,10 @@ end
 # This makes the module executable
 function julia_main()::Cint
     try
-        main()
+        main(parse_arguments(ARGS))
         return 0  # Success
     catch
-        Base.invokelatest(Base.display_error, Base.catch_stack())
+        Base.invokelatest(Base.display_error, current_exceptions())
         return 1  # Error
     end
 end

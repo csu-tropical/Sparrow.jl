@@ -1197,6 +1197,8 @@ leak into the package.
 - [`setup_workflow_params`](@ref)
 """
 function apply_paths_file!(workflow::SparrowWorkflow, path::AbstractString)
+    # Resolve against the working directory; `include` would use the running script's
+    path = abspath(path)
     isfile(path) || msg_error("Paths file $path does not exist.")
 
     # A fresh module per call: repeated calls (e.g. in tests) never collide,
