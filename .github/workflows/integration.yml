@@ -40,9 +40,6 @@ jobs:
         shell: julia --color=yes --project=test {0}
         run: |
           using Pkg
-          Pkg.develop(url="https://github.com/csu-tropical/Daisho.jl")
-          Pkg.develop(url="https://github.com/csu-tropical/Ronin.jl")
-          Pkg.develop(url="https://github.com/csu-tropical/Sparrow.jl")
           Pkg.develop(PackageSpec(path=pwd()))
           Pkg.instantiate()
 

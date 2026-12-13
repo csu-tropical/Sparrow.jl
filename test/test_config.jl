@@ -112,6 +112,43 @@ using Dates
     end
 end
 
+# `include` resolves relative paths against the file being included (here, this
+# test directory; for users, wherever the `sparrow` launcher is installed), so
+# command-line paths have to be resolved against the working directory (#17).
+@testset "relative command-line paths resolve against the working directory" begin
+
+    @testset "paths file" begin
+        mktempdir() do tmp
+            write(joinpath(tmp, "relative_paths.jl"), "base_data_dir = \"/data/relative\"\n")
+            wf = ConfigTestWorkflow()
+            cd(tmp) do
+                Sparrow.apply_paths_file!(wf, "relative_paths.jl")
+            end
+            @test wf["base_data_dir"] == "/data/relative"
+        end
+    end
+
+    @testset "workflow file" begin
+        mktempdir() do tmp
+            # Throwing from the workflow file stops main() before it starts workers
+            write(joinpath(tmp, "relative_workflow.jl"), "error(\"relative workflow was loaded\")\n")
+            cd(tmp) do
+                args = Sparrow.parse_arguments(["relative_workflow.jl"])
+                @test_throws "relative workflow was loaded" Sparrow.main(args)
+            end
+        end
+    end
+
+    @testset "missing workflow file is reported with the path that was tried" begin
+        mktempdir() do tmp
+            cd(tmp) do
+                args = Sparrow.parse_arguments(["no_such_workflow.jl"])
+                @test_throws "Workflow file $(abspath("no_such_workflow.jl")) does not exist" Sparrow.main(args)
+            end
+        end
+    end
+end
+
 @testset "reverse defaults to false" begin
     @workflow_type ReverseDefaultTestWorkflow
 

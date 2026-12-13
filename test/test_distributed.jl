@@ -872,4 +872,39 @@ using SlurmClusterManager
         sleep(0.5)
     end
 
+    @testset "Installed launcher runs a relative workflow path" begin
+        # The launcher lives in a different directory from the workflow and paths
+        # files, as it does after install_sparrow_script() (#17).
+        mktempdir() do tmp
+            launcher = Sparrow.install_sparrow_script(dest = joinpath(tmp, "bin"))
+            rundir = mkpath(joinpath(tmp, "run"))
+            datadir = mkpath(joinpath(tmp, "data", "20240101"))
+            write(joinpath(datadir, "cfrad.20240101_120000.nc"), "data")
+            write(joinpath(rundir, "relative_workflow.jl"), """
+            using Sparrow
+            @workflow_type RelativePathWorkflow
+            workflow = RelativePathWorkflow(
+                base_working_dir = $(repr(joinpath(tmp, "work"))),
+                base_archive_dir = $(repr(joinpath(tmp, "archive"))),
+                base_plot_dir = $(repr(joinpath(tmp, "plots"))),
+                base_data_dir = "/overridden/by/paths/file",
+                span_seconds = "10M",
+                steps = [("copy", PassThroughStep, "base_data", true)],
+            )
+            """)
+            write(joinpath(rundir, "relative_paths.jl"),
+                  "base_data_dir = $(repr(joinpath(tmp, "data")))\n")
+
+            cmd = `$(Base.julia_cmd()) --project=$(Base.active_project()) $launcher
+                   relative_workflow.jl --paths_file relative_paths.jl --datetime 20240101_1200`
+            output = IOBuffer()
+            proc = run(pipeline(ignorestatus(Cmd(cmd; dir = rundir)); stdout = output, stderr = output))
+            success(proc) || println(String(take!(output)))
+            @test success(proc)
+
+            archived = [f for (_, _, files) in walkdir(joinpath(tmp, "archive")) for f in files]
+            @test "cfrad.20240101_120000.nc" in archived
+        end
+    end
+
 end

@@ -2,7 +2,7 @@
 
 **Ship, Plane, and Anchored Radar Research and Operational Workflows**
 
-<!--[![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://csu-tropical.github.io/Sparrow.jl/stable/) -->
+[![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://csu-tropical.github.io/Sparrow.jl/stable/)
 [![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://csu-tropical.github.io/Sparrow.jl/dev/)
 [![Build Status](https://github.com/csu-tropical/Sparrow.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/csu-tropical/Sparrow.jl/actions/workflows/CI.yml?query=branch%3Amain)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -23,13 +23,15 @@ Sparrow.jl is a flexible, distributed workflow system for processing weather rad
 
 ## Installation
 
-Sparrow.jl is not an officially registered package yet, so installation takes an extra step to manually install the unregistered dependencies first. 
+Sparrow.jl is registered in the Julia General registry and requires Julia 1.10 or later.
 
 ### Julia Packages
 
-Most of the Julia packages will be automatically installed when you add Sparrow.jl. [Springsteel.jl](https://github.com/csu-tropical/Springsteel.jl) (semi-spectral grid engine) and [Ronin.jl](https://github.com/csu-tropical/Ronin.jl) (random forest Optimized Nonmeteorological IdentificatioN radar quality control software) are registered packages, but the following needs to be manually installed first:
+All Julia dependencies are installed automatically when you add Sparrow.jl, including the companion packages:
 
 - [Daisho.jl](https://github.com/csu-tropical/Daisho.jl) - Data analysis and assimilation software
+- [Ronin.jl](https://github.com/csu-tropical/Ronin.jl) - Random forest Optimized Nonmeteorological IdentificatioN radar quality control software
+- [Springsteel.jl](https://github.com/csu-tropical/Springsteel.jl) - Semi-spectral grid engine (used by Daisho)
 
 ### External Tools (Optional)
 
@@ -39,17 +41,14 @@ Future support for [PyArt](https://github.com/ARM-DOE/pyart) steps as part of th
 
 ### Package Installation
 
-If you just want to use it, install the registered dependencies by name and the unregistered packages directly from the GitHub repositories:
+Install Sparrow from the Julia package manager:
 
 ```julia
 using Pkg
-Pkg.add("Springsteel")
-Pkg.add(url="https://github.com/csu-tropical/Daisho.jl")
-Pkg.add("Ronin")
-Pkg.add(url="https://github.com/csu-tropical/Sparrow.jl")
+Pkg.add("Sparrow")
 ```
 
-This will install the latest version of the code, but any updates to the code will not be reflected in your installation. You can then update the package with `Pkg.update()` which will update all packages in your environment.
+Update to the latest release at any time with `Pkg.update()`.
 
 #### Optional: Plotting
 
@@ -64,7 +63,7 @@ Sparrow loads them automatically whenever they are installed; if they are missin
 
 #### Developing from Cloned Repositories
 
-If you want to actively develop or modify Sparrow or its unregistered dependencies, clone the repositories (Springsteel, Daisho, Ronin, Sparrow — all on GitHub under `csu-tropical`) and install them in development mode, in that dependency order. After cloning, in the REPL, go into Package mode by pressing `]`. You will see the REPL change color and indicate `pkg` mode. Install each module with `dev /path/to/Springsteel.jl`, `dev /path/to/Daisho.jl`, `dev /path/to/Ronin.jl`, then `dev /path/to/Sparrow.jl` in `pkg` mode (or the `Pkg.develop(path=...)` equivalent). This will update each module as changes are made to its source. You should see the dependencies being installed, and then the package will be precompiled. After installing, exit Package mode with ctrl-C. Add the plotting packages above too if your workflow needs them.
+If you want to actively develop or modify Sparrow or its companion packages, clone the repositories (Springsteel, Daisho, Ronin, Sparrow — all on GitHub under `csu-tropical`) and install them in development mode, in that dependency order. After cloning, in the REPL, go into Package mode by pressing `]`. You will see the REPL change color and indicate `pkg` mode. Install each module with `dev /path/to/Springsteel.jl`, `dev /path/to/Daisho.jl`, `dev /path/to/Ronin.jl`, then `dev /path/to/Sparrow.jl` in `pkg` mode (or the `Pkg.develop(path=...)` equivalent). This will update each module as changes are made to its source. You should see the dependencies being installed, and then the package will be precompiled. After installing, exit Package mode with ctrl-C. Add the plotting packages above too if your workflow needs them.
 
 Test to make sure the precompilation was successful by running `using Sparrow` in the REPL. If everything is successful then you should get no errors and it will just move to a new line.
 
