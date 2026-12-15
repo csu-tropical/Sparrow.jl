@@ -86,6 +86,18 @@ const RUN_DISTRIBUTED_TESTS = get(ENV, "SPARROW_RUN_DISTRIBUTED_TESTS", "0") == 
     println("\n✅ All basic tests passed!")
 end
 
+@testset "Messaging" begin
+    include("test_messaging.jl")
+end
+
+@testset "Workflows and Steps" begin
+    include("test_workflow.jl")
+end
+
+@testset "Working Directories and Markers" begin
+    include("test_io.jl")
+end
+
 @testset "Plot Steps" begin
     include("test_plot_steps.jl")
 end

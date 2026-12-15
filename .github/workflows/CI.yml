@@ -44,8 +44,10 @@ jobs:
         env:
           SPARROW_RUN_DISTRIBUTED_TESTS: 1
       - uses: julia-actions/julia-processcoverage@v1
-      - uses: codecov/codecov-action@v4
+      - uses: codecov/codecov-action@v5
         with:
           files: lcov.info
           token: ${{ secrets.CODECOV_TOKEN }}
-          fail_ci_if_error: false
+          # Pull requests from forks cannot read the token, so only pushes
+          # (where it is always available) fail when the upload fails.
+          fail_ci_if_error: ${{ github.event_name != 'pull_request' }}
