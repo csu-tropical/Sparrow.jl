@@ -10,28 +10,48 @@ Run the basic test suite:
 julia --project -e 'using Pkg; Pkg.test()'
 ```
 
-### Manual Testing
+### Running One File
 
-For faster iteration during development, you can run tests directly:
+Every test file is included from `runtests.jl` and runs in CI. For faster
+iteration you can run a single file from the package environment:
 
 ```bash
-# Run all tests
-julia --project=test test/runtests.jl
+julia --project -e 'include("test/test_workflow.jl")'
+```
 
-# Run specific test file
-julia --project=test test/test_workflow.jl
+### Optional Suites
+
+```bash
+# Distributed worker tests (run in CI)
+SPARROW_RUN_DISTRIBUTED_TESTS=1 julia --project -e 'using Pkg; Pkg.test()'
+
+# Integration tests with live S3 access (on demand, see integration.yml)
+SPARROW_RUN_INTEGRATION_TESTS=1 julia --project -e 'using Pkg; Pkg.test()'
 ```
 
 ## Test Structure
 
 ```
 test/
-├── runtests.jl           # Main test runner
-├── test_messaging.jl     # Messaging system tests
-├── test_workflow.jl      # Workflow type and step tests
-├── test_utility.jl       # Utility function tests
-├── test_io.jl           # I/O operation tests
-└── README.md            # This file
+├── runtests.jl              # Main test runner; includes every file below
+├── test_messaging.jl        # Message levels, prefixes and timestamps
+├── test_workflow.jl         # Workflow types, parameters and step dispatch
+├── test_io.jl               # Working directories and processed markers
+├── test_plot_steps.jl       # Plot step registration (no plotting packages needed)
+├── test_utility.jl          # Utility functions
+├── test_realtime.jl         # Realtime polling helpers
+├── test_data_sources.jl     # Local, S3 and HTTP data sources
+├── test_paths.jl            # Date placeholders and output paths
+├── test_chunking.jl         # span_seconds and chunking
+├── test_time_window.jl      # start_time / stop_time processing windows
+├── test_grid.jl             # Daisho grid configuration
+├── test_hybrid.jl           # HybridScanStep
+├── test_config.jl           # Paths files and configuration helpers
+├── test_file_pattern.jl     # file_pattern filtering
+├── test_ronin_offset.jl     # P-3 reflectivity offset in RoninQCStep
+├── test_distributed.jl      # Distributed workers (SPARROW_RUN_DISTRIBUTED_TESTS=1)
+├── test_integration.jl      # Live data (SPARROW_RUN_INTEGRATION_TESTS=1)
+└── fixtures/                # Test workflows, Daisho config and sample data
 ```
 
 ## Writing New Tests

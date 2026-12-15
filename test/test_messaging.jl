@@ -1,124 +1,98 @@
+# Tests for the message system: levels, filtering, prefixes and timestamps.
+
 using Test
 using Sparrow
-using Dates
+
+# Run `f()` with stdout sent to a temporary file and return what was printed.
+# A file, unlike a pipe, cannot block when nothing is reading it.
+function _capture_messages(f)
+    mktemp() do path, io
+        redirect_stdout(io) do
+            f()
+        end
+        flush(io)
+        read(path, String)
+    end
+end
 
 @testset "Messaging System" begin
-    
-    @testset "Message Level Setting" begin
-        # Test default level
-        Sparrow.set_message_level(Sparrow.MSG_INFO)
-        @test Sparrow.MSG_LEVEL[] == Sparrow.MSG_INFO
-        
-        # Test changing levels
-        Sparrow.set_message_level(Sparrow.MSG_DEBUG)
-        @test Sparrow.MSG_LEVEL[] == Sparrow.MSG_DEBUG
-        
-        Sparrow.set_message_level(Sparrow.MSG_ERROR)
-        @test Sparrow.MSG_LEVEL[] == Sparrow.MSG_ERROR
+
+    @testset "set_message_level" begin
+        for level in (MSG_ERROR, MSG_WARNING, MSG_INFO, MSG_DEBUG, MSG_TRACE)
+            set_message_level(level)
+            @test Sparrow.MSG_LEVEL[] == level
+        end
+        @test (MSG_ERROR, MSG_WARNING, MSG_INFO, MSG_DEBUG, MSG_TRACE) == (0, 1, 2, 3, 4)
     end
-    
-    @testset "Message Filtering" begin
-        # Capture stdout
-        original_stdout = stdout
-        (rd, wr) = redirect_stdout()
-        
-        # Set to INFO level - should show INFO, WARNING, ERROR
-        Sparrow.set_message_level(Sparrow.MSG_INFO)
-        
-        Sparrow.msg_info("Info message")
-        Sparrow.msg_warning("Warning message")
-        Sparrow.msg_debug("Debug message")  # Should NOT appear
-        
-        redirect_stdout(original_stdout)
-        output = String(read(rd))
-        close(rd)
-        close(wr)
-        
-        @test occursin("Info message", output)
-        @test occursin("Warning message", output)
-        @test !occursin("Debug message", output)
+
+    @testset "messages above the current level are hidden" begin
+        set_message_level(MSG_INFO)
+        output = _capture_messages() do
+            Sparrow.msg_warning("warning text")
+            Sparrow.msg_info("info text")
+            Sparrow.msg_debug("debug text")
+            Sparrow.msg_trace("trace text")
+        end
+        @test occursin("warning text", output)
+        @test occursin("info text", output)
+        @test !occursin("debug text", output)
+        @test !occursin("trace text", output)
+
+        set_message_level(MSG_DEBUG)
+        output = _capture_messages() do
+            Sparrow.msg_debug("debug text")
+            Sparrow.msg_trace("trace text")
+        end
+        @test occursin("debug text", output)
+        @test !occursin("trace text", output)
+
+        set_message_level(MSG_WARNING)
+        output = _capture_messages(() -> Sparrow.msg_info("info text"))
+        @test isempty(output)
     end
-    
-    @testset "Message with Debug Level" begin
-        original_stdout = stdout
-        (rd, wr) = redirect_stdout()
-        
-        # Set to DEBUG level - should show everything except TRACE
-        Sparrow.set_message_level(Sparrow.MSG_DEBUG)
-        
-        Sparrow.msg_info("Info message")
-        Sparrow.msg_debug("Debug message")
-        Sparrow.msg_trace("Trace message")  # Should NOT appear
-        
-        redirect_stdout(original_stdout)
-        output = String(read(rd))
-        close(rd)
-        close(wr)
-        
-        @test occursin("Info message", output)
-        @test occursin("Debug message", output)
-        @test !occursin("Trace message", output)
+
+    @testset "each level has its own prefix" begin
+        set_message_level(MSG_TRACE)
+        output = _capture_messages() do
+            Sparrow.msg_warning("w")
+            Sparrow.msg_info("i")
+            Sparrow.msg_debug("d")
+            Sparrow.msg_trace("t")
+        end
+        @test occursin("WARNING : w", output)
+        @test occursin("𓅪 : i", output)
+        @test occursin("DEBUG : d", output)
+        @test occursin("TRACE : t", output)
     end
-    
-    @testset "Error Messages Throw" begin
-        Sparrow.set_message_level(Sparrow.MSG_INFO)
-        
-        # ERROR level should throw
-        @test_throws ErrorException Sparrow.msg_error("Fatal error")
+
+    @testset "messages start with a UTC timestamp" begin
+        set_message_level(MSG_INFO)
+        output = _capture_messages(() -> Sparrow.msg_info("stamped"))
+        @test occursin(r"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] 𓅪 : stamped", output)
     end
-    
-    @testset "Warning Messages Don't Throw" begin
-        original_stdout = stdout
-        (rd, wr) = redirect_stdout()
-        
-        Sparrow.set_message_level(Sparrow.MSG_INFO)
-        
-        # WARNING level should NOT throw
-        @test_nowarn Sparrow.msg_warning("Warning message")
-        
-        redirect_stdout(original_stdout)
-        close(rd)
-        close(wr)
+
+    @testset "msg_error prints and then throws" begin
+        set_message_level(MSG_INFO)
+        output = _capture_messages() do
+            @test_throws ErrorException("fatal problem") Sparrow.msg_error("fatal problem")
+        end
+        @test occursin("ERROR : fatal problem", output)
+
+        # Errors throw even when the level hides everything else
+        set_message_level(MSG_ERROR)
+        output = _capture_messages() do
+            @test_throws ErrorException Sparrow.msg_error("still fatal")
+        end
+        @test occursin("still fatal", output)
     end
-    
-    @testset "Message Prefixes" begin
-        original_stdout = stdout
-        (rd, wr) = redirect_stdout()
-        
-        Sparrow.set_message_level(Sparrow.MSG_TRACE)
-        
-        Sparrow.msg_info("Test info")
-        Sparrow.msg_warning("Test warning")
-        Sparrow.msg_debug("Test debug")
-        Sparrow.msg_trace("Test trace")
-        
-        redirect_stdout(original_stdout)
-        output = String(read(rd))
-        close(rd)
-        close(wr)
-        
-        @test occursin("INFO", output)
-        @test occursin("WARNING", output)
-        @test occursin("DEBUG", output)
-        @test occursin("TRACE", output)
+
+    @testset "warnings do not throw" begin
+        set_message_level(MSG_INFO)
+        _capture_messages() do
+            @test Sparrow.msg_warning("just a warning") === nothing
+        end
     end
-    
-    @testset "Timestamp in Messages" begin
-        original_stdout = stdout
-        (rd, wr) = redirect_stdout()
-        
-        Sparrow.set_message_level(Sparrow.MSG_INFO)
-        Sparrow.msg_info("Timestamped message")
-        
-        redirect_stdout(original_stdout)
-        output = String(read(rd))
-        close(rd)
-        close(wr)
-        
-        # Check for timestamp format [YYYY-mm-dd HH:MM:SS]
-        @test occursin(r"\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]", output)
-    end
-    
-    # Reset to default after tests
-    Sparrow.set_message_level(Sparrow.MSG_INFO)
+
+    # Leave the default level for the test files that follow
+    set_message_level(MSG_INFO)
 end

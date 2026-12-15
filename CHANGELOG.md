@@ -113,6 +113,7 @@ companion packages (Daisho, Ronin, Springsteel) now install with
   roughly 45 s model load for every chunk.
 - The `sparrow` executable entry point (`Sparrow.julia_main`) now parses
   command-line arguments correctly.
+- `@workflow_types` is now exported, as the documentation already showed.
 
 ### Documentation, CI and tests
 
@@ -125,6 +126,9 @@ companion packages (Daisho, Ronin, Springsteel) now install with
   only on demand (`integration.yml`).
 - New test suites for chunking, time windows, path placeholders, configuration,
   file patterns, gridding and the hybrid scan.
+- Every test file now runs in CI, including the messaging, workflow and
+  working-directory tests. These were rewritten for the current API.
+  Coverage uploads to Codecov with a repository token.
 
 ## [0.2.0] - 2026-03-12
 
