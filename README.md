@@ -6,6 +6,7 @@
 [![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://csu-tropical.github.io/Sparrow.jl/dev/)
 [![Build Status](https://github.com/csu-tropical/Sparrow.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/csu-tropical/Sparrow.jl/actions/workflows/CI.yml?query=branch%3Amain)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![codecov](https://codecov.io/gh/csu-tropical/Daisho.jl/graph/badge.svg)](https://codecov.io/gh/csu-tropical/Sparrow.jl)
 
 ![Sparrow](images/Sparrow.png)
 
@@ -35,7 +36,7 @@ All Julia dependencies are installed automatically when you add Sparrow.jl, incl
 
 ### External Tools (Optional)
 
-Sparrow is part of the [LROSE](https://github.com/NCAR/lrose-core) Lidar Radar Open Software Environment. To use the core Radx tools as part of your workflow, install lrose-core and ensure binaries are in your PATH.
+Sparrow is part of the [LROSE](https://github.com/NCAR/lrose-core) Lidar Radar Open Software Environment. To use the core Radx tools as part of your workflow, install lrose-core and ensure binaries are in your PATH. The LROSE workflows are currently tested in the CI via a Ubuntu package install. Future support for direct LROSE binary install via Yggdrasil and BinaryBuilders.jl is planned but is not currently implemented.
 
 Future support for [PyArt](https://github.com/ARM-DOE/pyart) steps as part of the workflow is planned but is not currently implemented.
 
@@ -209,7 +210,7 @@ If you use Sparrow.jl in your research, please cite:
 
 ```bibtex
 @software{sparrow_jl,
-  author = {Bell, Michael M.},
+  author = {Bell, Michael M., and Deztynee Bryan},
   title = {Sparrow.jl: Ship, Plane, and Anchored Radar Research and Operational Workflows},
   url = {https://github.com/csu-tropical/Sparrow.jl},
   year = {2026}
