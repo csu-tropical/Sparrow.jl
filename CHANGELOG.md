@@ -122,6 +122,9 @@ companion packages (Daisho, Ronin, Springsteel) now install with
 - Map-style plot steps work on grids with an even number of points along a side.
   They failed with an `InexactError`.
 - Removed the unused internal `seapol_level_one`, which could not run.
+- The `--sge` option starts workers again. It failed with an `UndefVarError`
+  because the SGE parallel-environment request used an undefined `num_threads`
+  instead of `num_workers`.
 
 ### Documentation, CI and tests
 
