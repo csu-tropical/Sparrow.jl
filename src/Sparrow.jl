@@ -7,6 +7,7 @@ using Daisho, Ronin
 using Dates
 using Printf
 using Downloads
+using Base64
 using Distributed, DistributedData
 using ClusterManagers, SlurmClusterManager
 using Random

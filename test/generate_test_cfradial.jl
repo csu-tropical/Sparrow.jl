@@ -2,14 +2,21 @@ using Sparrow.NCDatasets
 using Dates
 
 """
-    generate_test_cfradial(filepath; start_time, instrument_name, scan_name, nrays, ngates, nsweeps)
+    generate_test_cfradial(filepath; start_time, instrument_name, scan_name, nrays, ngates, nsweeps,
+                           sweep_mode, dbz_value)
 
 Generate a minimal valid CfRadial-1.4 NetCDF file for testing.
 Based on the structure of real SEA-POL CfRadial files produced by RadxConvert.
 
 The generated file contains all required CfRadial variables and global attributes
 so that RadxPrint can read it and extract metadata (startTimeSecs, etc.).
-Moment data arrays are filled with zeros.
+Moment data arrays are filled with `dbz_value` (zero by default).
+
+`sweep_mode` sets the CfRadial sweep mode of every sweep. With the default
+`"azimuth_surveillance"` the rays sweep in azimuth at 0.5 degrees elevation and
+`fixed_angle` holds elevations 0.5, 1.5, ...; with `"rhi"` each sweep holds a
+fixed azimuth (`fixed_angle` 0, 90, ...) and its rays climb from 0.5 to 45 degrees
+elevation.
 """
 function generate_test_cfradial(filepath::String;
         start_time::DateTime = DateTime(2024, 9, 3, 12, 0, 8),
@@ -21,7 +28,14 @@ function generate_test_cfradial(filepath::String;
         nsweeps::Int = 1,
         latitude::Float64 = 8.4866,
         longitude::Float64 = -30.8300,
-        altitude::Float64 = 14.0)
+        altitude::Float64 = 14.0,
+        sweep_mode::String = "azimuth_surveillance",
+        dbz_value::Real = 0)
+
+    is_rhi = sweep_mode == "rhi"
+    rays_per_sweep = nrays ÷ nsweeps
+    fixed_angles = is_rhi ? Float32.(range(0.0, step=90.0, length=nsweeps)) :
+                            Float32.(range(0.5, step=1.0, length=nsweeps))
 
     start_str = Dates.format(start_time, dateformat"yyyy-mm-ddTHH:MM:SSZ")
     end_str = Dates.format(end_time, dateformat"yyyy-mm-ddTHH:MM:SSZ")
@@ -131,7 +145,11 @@ function generate_test_cfradial(filepath::String;
                 "long_name" => "azimuth_angle_from_true_north",
                 "units" => "degrees"
             ))
-        az[:] = Float32.(range(0, stop=360*(1-1/nrays), length=nrays))
+        if is_rhi
+            az[:] = Float32[fixed_angles[min(nsweeps, (i - 1) ÷ rays_per_sweep + 1)] for i in 1:nrays]
+        else
+            az[:] = Float32.(range(0, stop=360*(1-1/nrays), length=nrays))
+        end
 
         el = defVar(ds, "elevation", Float32, ("time",),
             attrib = Dict(
@@ -140,7 +158,12 @@ function generate_test_cfradial(filepath::String;
                 "units" => "degrees",
                 "positive" => "up"
             ))
-        el[:] = fill(Float32(0.5), nrays)
+        if is_rhi
+            el[:] = Float32[0.5 + 44.5 * (mod(i - 1, rays_per_sweep) / max(rays_per_sweep - 1, 1))
+                            for i in 1:nrays]
+        else
+            el[:] = fill(Float32(0.5), nrays)
+        end
 
         # ray_start_range and ray_gate_spacing
         rsr = defVar(ds, "ray_start_range", Float32, ("time",),
@@ -172,7 +195,6 @@ function generate_test_cfradial(filepath::String;
             attrib = Dict("long_name" => "sweep_index_number_0_based"))
         sn[:] = Int32.(0:nsweeps-1)
 
-        rays_per_sweep = nrays ÷ nsweeps
         sri = defVar(ds, "sweep_start_ray_index", Int32, ("sweep",),
             attrib = Dict("long_name" => "index_of_first_ray_in_sweep"))
         sri[:] = Int32.([i * rays_per_sweep for i in 0:nsweeps-1])
@@ -183,12 +205,12 @@ function generate_test_cfradial(filepath::String;
 
         fa = defVar(ds, "fixed_angle", Float32, ("sweep",),
             attrib = Dict("long_name" => "ray_target_fixed_angle", "units" => "degrees"))
-        fa[:] = Float32.(range(0.5, step=1.0, length=nsweeps))
+        fa[:] = fixed_angles
 
         sm = defVar(ds, "sweep_mode", Char, ("string_length_32", "sweep"),
             attrib = Dict("long_name" => "scan_mode_for_sweep"))
         for i in 1:nsweeps
-            _write_string_col!(sm, "azimuth_surveillance", 32, i)
+            _write_string_col!(sm, sweep_mode, 32, i)
         end
 
         # Pulse/PRT metadata
@@ -220,7 +242,7 @@ function generate_test_cfradial(filepath::String;
                 "units" => "dBZ",
                 "_FillValue" => Float32(-9999.0)
             ))
-        dbz[:,:] = zeros(Float32, ngates, nrays)
+        dbz[:,:] = fill(Float32(dbz_value), ngates, nrays)
     end
 end
 

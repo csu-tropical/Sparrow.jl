@@ -34,8 +34,11 @@ function workflow_step(workflow::SparrowWorkflow, ::Type{MergeVolumesStep},
     end
 
     msg_info("Merging $(length(volume)) files...")
+    # RadxConvert appends YYYYMMDD itself, so hand it the parent of the
+    # working step directory (`temp_dir/<step>/YYYYMMDD`), as RadxConvertStep does.
+    radx_output_dir = dirname(output_dir)
     if !isempty(volume)
-        run(`RadxConvert -ag_all -sort_rays_by_time -outdir $output_dir -const_ngates -f $volume`)
+        run(`RadxConvert -ag_all -sort_rays_by_time -outdir $radx_output_dir -const_ngates -f $volume`)
     end
     flush(stdout)
 end
@@ -93,16 +96,18 @@ function workflow_step(workflow::SparrowWorkflow, ::Type{PiccoloMergeStep},
     end
 
     msg_info("Merging volumes...")
+    # RadxConvert appends YYYYMMDD itself (see MergeVolumesStep)
+    radx_output_dir = dirname(output_dir)
     if !isempty(volume1)
-        run(`RadxConvert -ag_all -sort_rays_by_time -outdir $output_dir -const_ngates -f $volume1`)
+        run(`RadxConvert -ag_all -sort_rays_by_time -outdir $radx_output_dir -const_ngates -f $volume1`)
     end
 
     if !isempty(volume2)
-        run(`RadxConvert -ag_all -sort_rays_by_time -outdir $output_dir -const_ngates -f $volume2`)
+        run(`RadxConvert -ag_all -sort_rays_by_time -outdir $radx_output_dir -const_ngates -f $volume2`)
     end
 
     if !isempty(rhis)
-        run(`RadxConvert -ag_all -sort_rays_by_time -outdir $output_dir -const_ngates -f $rhis`)
+        run(`RadxConvert -ag_all -sort_rays_by_time -outdir $radx_output_dir -const_ngates -f $rhis`)
     end
     flush(stdout)
 end

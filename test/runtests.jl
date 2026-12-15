@@ -146,6 +146,21 @@ end
     include("test_ronin_offset.jl")
 end
 
+@testset "Remote Data Sources" begin
+    include("test_remote_sources.jl")
+end
+
+# Needs the LROSE Radx tools; skipped without them unless SPARROW_REQUIRE_RADX=1
+@testset "Radx, Grid, QC and Merge Steps" begin
+    include("test_radx_steps.jl")
+end
+
+# Loads the plotting packages, so it runs after the tests that expect the
+# plotting extension to be absent
+@testset "Plotting Extension" begin
+    include("test_plot_ext.jl")
+end
+
 # Integration tests (require test data)
 if RUN_INTEGRATION_TESTS
     @testset "Integration Tests" begin

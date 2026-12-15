@@ -64,8 +64,8 @@ function workflow_step(workflow::SparrowWorkflow, ::Type{PlotPPIVolStep},
         g = Daisho.read_gridded_ppi(files[f], p)
         xdim = length(g.X); ydim = length(g.Y)
         lon = g.longitude; lat = g.latitude
-        x_center = Int((xdim-1)/2 + 1)
-        y_center = Int((ydim-1)/2 + 1)
+        x_center = (xdim + 1) ÷ 2
+        y_center = (ydim + 1) ÷ 2
 
         blanking = scanned_blanking(g, scanned_field)
         dbz = masked(g, refl_field, "PPI volume plot")
