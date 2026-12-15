@@ -114,6 +114,17 @@ companion packages (Daisho, Ronin, Springsteel) now install with
 - The `sparrow` executable entry point (`Sparrow.julia_main`) now parses
   command-line arguments correctly.
 - `@workflow_types` is now exported, as the documentation already showed.
+- Basic authentication for `HTTPDirSource` works. It failed with an
+  `UndefVarError` because Base64 was not loaded.
+- `MergeVolumesStep` and `PiccoloMergeStep` write merged volumes into the step
+  directory, so later steps and archiving find them. RadxConvert's own date
+  folder had put them one level too deep.
+- Map-style plot steps work on grids with an even number of points along a side.
+  They failed with an `InexactError`.
+- Removed the unused internal `seapol_level_one`, which could not run.
+- The `--sge` option starts workers again. It failed with an `UndefVarError`
+  because the SGE parallel-environment request used an undefined `num_threads`
+  instead of `num_workers`.
 
 ### Documentation, CI and tests
 
@@ -129,6 +140,9 @@ companion packages (Daisho, Ronin, Springsteel) now install with
 - Every test file now runs in CI, including the messaging, workflow and
   working-directory tests. These were rewritten for the current API.
   Coverage uploads to Codecov with a repository token.
+- CI installs the LROSE Radx tools and the plotting packages, so the Radx, grid,
+  QC, merge and plotting steps run in CI. New offline tests cover the S3 and
+  HTTP data sources.
 
 ## [0.2.0] - 2026-03-12
 

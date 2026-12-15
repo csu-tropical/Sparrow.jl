@@ -11,6 +11,20 @@ using Sparrow
 using Distributed
 using DistributedData
 using SlurmClusterManager
+using Dates
+
+# Workers started with addprocs do not inherit --code-coverage; pass it through
+# (together with the active project) when the main process is collecting coverage.
+function dist_test_addprocs(n::Integer)
+    flags = String["--project=$(Base.active_project())"]
+    cov = Base.JLOptions().code_coverage
+    if cov == 1
+        push!(flags, "--code-coverage=user")
+    elseif cov == 2
+        push!(flags, "--code-coverage=all")
+    end
+    return addprocs(n; exeflags = flags)
+end
 
 @testset "Distributed Worker Tests" begin
 
@@ -61,7 +75,7 @@ using SlurmClusterManager
         initial_workers = workers()
 
         # Add 2 local workers
-        new_pids = addprocs(2)
+        new_pids = dist_test_addprocs(2)
         @test length(new_pids) == 2
         @test length(workers()) == length(initial_workers) + 2 || length(workers()) == 2
 
@@ -79,7 +93,7 @@ using SlurmClusterManager
 
     @testset "Module Loading on Workers" begin
         # Add workers and load Sparrow on them
-        new_pids = addprocs(2)
+        new_pids = dist_test_addprocs(2)
 
         @everywhere new_pids using Sparrow
 
@@ -101,7 +115,7 @@ using SlurmClusterManager
     end
 
     @testset "Remote Execution with get_from/save_at" begin
-        new_pids = addprocs(2)
+        new_pids = dist_test_addprocs(2)
         @everywhere new_pids using DistributedData
 
         # Test save_at: store a value on a remote worker
@@ -128,7 +142,7 @@ using SlurmClusterManager
     end
 
     @testset "Future-based Task Management" begin
-        new_pids = addprocs(2)
+        new_pids = dist_test_addprocs(2)
 
         # Create futures like assign_workers does
         num_workers = length(new_pids)
@@ -161,7 +175,7 @@ using SlurmClusterManager
     end
 
     @testset "Non-blocking Task Status Checks" begin
-        new_pids = addprocs(2)
+        new_pids = dist_test_addprocs(2)
 
         # Launch a slow task and a fast task
         slow_task = remotecall(() -> begin
@@ -191,7 +205,7 @@ using SlurmClusterManager
     end
 
     @testset "Worker Error Handling" begin
-        new_pids = addprocs(1)
+        new_pids = dist_test_addprocs(1)
 
         # Test that errors on workers propagate correctly
         error_task = remotecall(() -> error("test error from worker"), new_pids[1])
@@ -217,7 +231,7 @@ using SlurmClusterManager
     end
 
     @testset "Per-Worker Log Redirection" begin
-        new_pids = addprocs(2)
+        new_pids = dist_test_addprocs(2)
         @everywhere new_pids using DistributedData
 
         mktempdir() do tmpdir
@@ -266,7 +280,7 @@ using SlurmClusterManager
 
     @testset "Workflow Serialization to Workers" begin
         # Test that workflow objects can be sent to workers and used there
-        new_pids = addprocs(1)
+        new_pids = dist_test_addprocs(1)
         @everywhere new_pids using Sparrow
 
         # Define type on all processes for serialization
@@ -381,7 +395,7 @@ using SlurmClusterManager
 
     @testset "Task Queue Overflow Pattern" begin
         # Test the queue-full waiting pattern from assign_workers realtime mode
-        new_pids = addprocs(2)
+        new_pids = dist_test_addprocs(2)
 
         num_workers = length(new_pids)
         tasks = Array{Distributed.Future}(undef, num_workers)
@@ -441,7 +455,7 @@ using SlurmClusterManager
     end
 
     @testset "check_processed with Workers" begin
-        new_pids = addprocs(1)
+        new_pids = dist_test_addprocs(1)
         @everywhere new_pids using Sparrow
 
         # Define the workflow type on all processes so it can be serialized
@@ -484,7 +498,7 @@ using SlurmClusterManager
 
     @testset "Multiple Workers Processing Concurrently" begin
         # Simulate the core pattern: multiple workers processing different files
-        new_pids = addprocs(3)
+        new_pids = dist_test_addprocs(3)
 
         results = Dict{Int, String}()
         tasks = Dict{Int, Future}()
@@ -531,7 +545,7 @@ using SlurmClusterManager
     @testset "Built-in Step Types Exported to Workers" begin
         # Test that built-in workflow step types are accessible on workers
         # This is the core fix: these types must be available after `using Sparrow`
-        new_pids = addprocs(2)
+        new_pids = dist_test_addprocs(2)
         @everywhere new_pids using Sparrow
 
         built_in_steps = [
@@ -566,7 +580,7 @@ using SlurmClusterManager
     @testset "Workflow File Loading in Sparrow Scope" begin
         # Test that loading a workflow file via Base.include(Sparrow, ...) works
         # on both main process and workers, and that types are consistent
-        new_pids = addprocs(2)
+        new_pids = dist_test_addprocs(2)
         @everywhere new_pids using Sparrow
 
         workflow_file = joinpath(@__DIR__, "fixtures", "distributed_test_workflow.jl")
@@ -627,7 +641,7 @@ using SlurmClusterManager
         # Reproduces the exact pattern in main(): Base.include called from within
         # a compiled function, then accessing newly created bindings.
         # invokelatest is used for safety to cross any world-age barriers.
-        new_pids = addprocs(1)
+        new_pids = dist_test_addprocs(1)
         @everywhere new_pids using Sparrow
 
         workflow_file = joinpath(@__DIR__, "fixtures", "world_age_test_workflow.jl")
@@ -659,7 +673,7 @@ using SlurmClusterManager
         # The critical path: after @everywhere Base.include(Sparrow, workflow_file),
         # workers must see user-defined workflow_step methods via hasmethod.
         # This is what run_workflow_step uses for dispatch.
-        new_pids = addprocs(2)
+        new_pids = dist_test_addprocs(2)
         @everywhere new_pids using Sparrow
 
         workflow_file = joinpath(@__DIR__, "fixtures", "world_age_test_workflow.jl")
@@ -693,7 +707,7 @@ using SlurmClusterManager
     @testset "World Age: worker dispatches user-defined workflow_step" begin
         # End-to-end test: load workflow file on worker, then actually call
         # the user-defined workflow_step method and verify it executes.
-        new_pids = addprocs(2)
+        new_pids = dist_test_addprocs(2)
         @everywhere new_pids using Sparrow, Dates
 
         workflow_file = joinpath(@__DIR__, "fixtures", "world_age_test_workflow.jl")
@@ -745,7 +759,7 @@ using SlurmClusterManager
     @testset "World Age: workflow type serialization across processes" begin
         # Test that workflow objects with types defined at runtime serialize
         # correctly to workers and maintain type identity.
-        new_pids = addprocs(2)
+        new_pids = dist_test_addprocs(2)
         @everywhere new_pids using Sparrow
 
         workflow_file = joinpath(@__DIR__, "fixtures", "world_age_test_workflow.jl")
@@ -786,7 +800,7 @@ using SlurmClusterManager
         # Test the actual dispatch chain used in production:
         # run_workflow_step → hasmethod → workflow_step
         # This must work on workers after loading a workflow file at runtime.
-        new_pids = addprocs(1)
+        new_pids = dist_test_addprocs(1)
         @everywhere new_pids using Sparrow, Dates
 
         workflow_file = joinpath(@__DIR__, "fixtures", "world_age_test_workflow.jl")
@@ -841,7 +855,7 @@ using SlurmClusterManager
     @testset "Idempotent @workflow_step Macro" begin
         # Test that re-declaring an existing step type doesn't error
         # This is important for workflow files that include @workflow_step for built-in steps
-        new_pids = addprocs(1)
+        new_pids = dist_test_addprocs(1)
         @everywhere new_pids using Sparrow
 
         # Re-declaring built-in steps on a worker should not error
@@ -907,4 +921,393 @@ using SlurmClusterManager
         end
     end
 
+end
+
+
+# ---------------------------------------------------------------------------
+# process_workflow day ranges, assign_workers (archive and realtime) and the
+# full run_workflow / main path.
+# ---------------------------------------------------------------------------
+
+@workflow_type DistRangeTestWorkflow
+@workflow_step DistFailTestStep
+@workflow_step DistSentinelTestStep
+
+# Always fails, to exercise skip_failed_volumes
+function Sparrow.workflow_step(workflow::DistRangeTestWorkflow, ::Type{DistFailTestStep},
+                               input_dir::String, output_dir::String; kwargs...)
+    error("deliberate step failure")
+end
+
+# Records each invocation in `sentinel_dir`, then holds until `block_file` is
+# removed so tests can keep a worker slot busy.
+function Sparrow.workflow_step(workflow::DistRangeTestWorkflow, ::Type{DistSentinelTestStep},
+                               input_dir::String, output_dir::String; kwargs...)
+    touch(joinpath(workflow["sentinel_dir"], "run_$(time_ns())"))
+    block_file = get_param(workflow, "block_file", nothing)
+    waited = 0.0
+    while block_file !== nothing && isfile(block_file) && waited < 60
+        sleep(0.05)
+        waited += 0.05
+    end
+    return nothing
+end
+
+# Run `f` with stdout/stderr sent to a file and the given message level;
+# returns (result, log text). Always restores the streams and message level.
+function dist_test_logged(f; level = Sparrow.MSG_INFO)
+    prev = Sparrow.MSG_LEVEL[]
+    logfile = tempname()
+    result = nothing
+    open(logfile, "w") do io
+        redirect_stdout(io) do
+            redirect_stderr(io) do
+                Sparrow.set_message_level(level)
+                try
+                    result = f()
+                finally
+                    Sparrow.set_message_level(prev)
+                end
+            end
+        end
+    end
+    text = read(logfile, String)
+    rm(logfile; force = true)
+    return result, text
+end
+
+function dist_test_range_workflow(tmp; kwargs...)
+    return DistRangeTestWorkflow(;
+        base_data_dir = joinpath(tmp, "data"),
+        base_working_dir = joinpath(tmp, "work"),
+        base_archive_dir = joinpath(tmp, "archive"),
+        force_reprocess = false,
+        span_seconds = "1D",
+        steps = [("copy", PassThroughStep, "base_data", true)],
+        kwargs...)
+end
+
+function dist_test_archived(tmp)
+    return sort([f for (root, _, files) in walkdir(joinpath(tmp, "archive")) for f in files
+                 if !occursin(".sparrow", root)])
+end
+
+@testset "process_workflow day ranges" begin
+
+    @testset "month and year runs skip days without data" begin
+        mktempdir() do tmp
+            for day in ("20240102", "20240105")
+                mkpath(joinpath(tmp, "data", day))
+                write(joinpath(tmp, "data", day, "cfrad.$(day)_120000.nc"), "x")
+            end
+
+            wf = dist_test_range_workflow(tmp; datetime = "202401")
+            status, log = dist_test_logged() do
+                process_workflow(wf)
+            end
+            @test status == "processed successfully"
+            @test occursin("No data for 20240101, skipping", log)
+            @test occursin("Processing month 2024-01 (31 days)", log)
+            @test dist_test_archived(tmp) == ["cfrad.20240102_120000.nc", "cfrad.20240105_120000.nc"]
+
+            # Reverse order walks the days backwards
+            wf_rev = dist_test_range_workflow(tmp; datetime = "202401", reverse = true,
+                                              force_reprocess = true)
+            _, log_rev = dist_test_logged() do
+                process_workflow(wf_rev)
+            end
+            @test (findfirst("Processing 20240105_", log_rev)::UnitRange{Int}).start <
+                  (findfirst("Processing 20240102_", log_rev)::UnitRange{Int}).start
+
+            wf_year = dist_test_range_workflow(tmp; datetime = "2024")
+            status, log = dist_test_logged() do
+                process_workflow(wf_year)
+            end
+            @test status == "processed successfully"
+            @test occursin("Processing year 2024 (366 days)", log)
+        end
+    end
+
+    @testset "day, hour and minute selections without data" begin
+        mktempdir() do tmp
+            for dt in ("20240301", "20240301_05")
+                wf = dist_test_range_workflow(tmp; datetime = dt)
+                status, _ = dist_test_logged() do
+                    process_workflow(wf)
+                end
+                @test status == "not processed due to missing data"
+            end
+            # A start/stop window over days with no data
+            wf = dist_test_range_workflow(tmp; start_time = "20240301_000000",
+                                          stop_time = "20240303_000000")
+            status, log = dist_test_logged() do
+                process_workflow(wf)
+            end
+            @test status == "not processed due to missing data"
+            @test occursin("No data in any day of the requested window", log)
+        end
+    end
+
+    @testset "failed volumes abort unless skip_failed_volumes is set" begin
+        mktempdir() do tmp
+            mkpath(joinpath(tmp, "data", "20240102"))
+            write(joinpath(tmp, "data", "20240102", "cfrad.20240102_120000.nc"), "x")
+            steps = [("fail", DistFailTestStep, "base_data", false)]
+
+            wf = dist_test_range_workflow(tmp; datetime = "20240102_1200", steps = steps)
+            err = try
+                dist_test_logged() do
+                    process_workflow(wf)
+                end
+                nothing
+            catch e
+                e
+            end
+            @test err isa ErrorException
+            @test occursin("deliberate step failure", err.msg)
+
+            wf_skip = dist_test_range_workflow(tmp; datetime = "202401", steps = steps,
+                                               skip_failed_volumes = true)
+            status, log = dist_test_logged() do
+                process_workflow(wf_skip)
+            end
+            @test status == "processed with 1 skipped volume(s)"
+            @test occursin("Skipping volume 20240102_000000", log)
+            @test occursin("deliberate step failure", log)
+        end
+    end
+end
+
+@testset "setup_workflow_params" begin
+    mktempdir() do tmp
+        args(extra...) = Sparrow.parse_arguments(["wf.jl", extra...])
+        quietly(f) = dist_test_logged(f; level = Sparrow.MSG_INFO)[1]
+        count = length(workers())
+
+        # Nothing specified anywhere: current time
+        wf = dist_test_range_workflow(tmp)
+        quietly(() -> Sparrow.setup_workflow_params(wf, args()))
+        @test wf["datetime"] == "now" && wf["realtime"] == false
+        @test wf["num_workers"] == count
+        @test wf["workflow_type_name"] == "DistRangeTestWorkflow"
+
+        # datetime in the workflow file: Date becomes the whole-day form, SEA prefix dropped
+        wf = dist_test_range_workflow(tmp; datetime = Date(2024, 1, 2))
+        quietly(() -> Sparrow.setup_workflow_params(wf, args()))
+        @test wf["datetime"] == "20240102"
+        wf = dist_test_range_workflow(tmp; datetime = "SEA20240102")
+        quietly(() -> Sparrow.setup_workflow_params(wf, args()))
+        @test wf["datetime"] == "20240102"
+
+        # --datetime overrides the file, including a start/stop window
+        wf = dist_test_range_workflow(tmp; start_time = "20240101_000000", stop_time = "20240102_000000")
+        quietly(() -> Sparrow.setup_workflow_params(wf, args("--datetime", "SEA20240301")))
+        @test wf["datetime"] == "20240301"
+        @test !haskey(wf.params, "start_time")
+
+        # --force_reprocess
+        wf = dist_test_range_workflow(tmp)
+        quietly(() -> Sparrow.setup_workflow_params(wf, args("--force_reprocess")))
+        @test wf["force_reprocess"] == true
+
+        # realtime mode
+        wf = dist_test_range_workflow(tmp)
+        quietly(() -> Sparrow.setup_workflow_params(wf, args("--realtime")))
+        @test wf["realtime"] == true && wf["datetime"] == "now"
+
+        # Conflicting inputs are rejected with a clear message
+        function setup_error(wf, extra...)
+            err = try
+                quietly(() -> Sparrow.setup_workflow_params(wf, args(extra...)))
+                nothing
+            catch e
+                e
+            end
+            return err isa ErrorException ? err.msg : nothing
+        end
+        wf() = dist_test_range_workflow(tmp)
+        @test occursin("realtime", setup_error(wf(), "--realtime", "--datetime", "20240101"))
+        @test occursin("--start/--stop", setup_error(wf(), "--realtime", "--start", "20240101_000000", "--stop", "20240102_000000"))
+        @test occursin("workflow file", setup_error(dist_test_range_workflow(tmp; start_time = "20240101_000000", stop_time = "20240102_000000"), "--realtime"))
+        @test occursin("Cannot combine", setup_error(wf(), "--datetime", "20240101", "--start", "20240101_000000", "--stop", "20240102_000000"))
+        @test occursin("--stop is missing", setup_error(wf(), "--start", "20240101_000000"))
+        @test occursin("ambiguous", setup_error(dist_test_range_workflow(tmp; datetime = "20240101", start_time = "20240101_000000", stop_time = "20240102_000000")))
+    end
+end
+
+@testset "assign_workers archive mode" begin
+    mktempdir() do tmp
+        # A day with no data completes without error
+        wf = dist_test_range_workflow(tmp; datetime = "20240301", realtime = false)
+        ok, _ = dist_test_logged() do
+            assign_workers(wf)
+        end
+        @test ok === true
+
+        # A failure while processing is reported as `false`, not thrown
+        wf_bad = dist_test_range_workflow(tmp; datetime = "not-a-date", realtime = false)
+        ok, log = dist_test_logged() do
+            assign_workers(wf_bad)
+        end
+        @test ok === false
+        @test occursin("Error processing workflow", log)
+    end
+end
+
+# Interrupt a running realtime loop. The loop swallows errors raised inside its
+# body, so keep interrupting until one lands in the final sleep and ends it.
+function dist_test_stop_loop(task::Task; timeout = 30)
+    deadline = time() + timeout
+    while !istaskdone(task) && time() < deadline
+        # `schedule` refuses a task that is already queued to run; try again later
+        try
+            schedule(task, InterruptException(); error = true)
+        catch
+        end
+        sleep(0.1)
+    end
+    return istaskdone(task)
+end
+
+function dist_test_wait_for(cond; timeout = 60)
+    deadline = time() + timeout
+    while time() < deadline
+        cond() && return true
+        sleep(0.1)
+    end
+    return false
+end
+
+@testset "assign_workers realtime loop" begin
+    for retry in (false, true)
+        @testset "retry_on_failure = $retry" begin
+            mktempdir() do tmp
+                sentinel_dir = mkpath(joinpath(tmp, "sentinel"))
+                block_file = joinpath(tmp, "block")
+                touch(block_file)
+
+                wf = dist_test_range_workflow(tmp;
+                    datetime = "now", realtime = true,
+                    poll_interval = 1, queue_timeout = 1, retry_on_failure = retry,
+                    sentinel_dir = sentinel_dir, block_file = block_file,
+                    steps = [("hold", DistSentinelTestStep, "base_data", false)])
+
+                # Files land in today's directory; one is hidden, one already processed
+                day_dir = mkpath(joinpath(tmp, "data", Dates.format(now(UTC), "YYYYmmdd")))
+                for f in ("rt_a.nc", "rt_b.nc", "rt_done.nc", ".rt_hidden.nc")
+                    touch(joinpath(day_dir, f))
+                end
+                Sparrow.mark_processed(wf, ["rt_done.nc"], Sparrow.archive_root_dir(wf))
+
+                # Use the main process as the (single) slot unless workers exist
+                stopped = false
+                result = nothing
+                logtext = ""
+                logfile = tempname()
+                prev = Sparrow.MSG_LEVEL[]
+                try
+                    open(logfile, "w") do io
+                        redirect_stdout(io) do
+                            Sparrow.set_message_level(Sparrow.MSG_TRACE)
+                            task = @async try
+                                assign_workers(wf)
+                            catch e
+                                e
+                            end
+                            skipped_msg = retry ? "requeueing rt_a.nc" : "Skipping rt_a.nc"
+                            @test dist_test_wait_for(() -> occursin(skipped_msg, read(logfile, String)))
+                            @test dist_test_wait_for(() -> occursin("is in the queue, skipping", read(logfile, String)))
+                            # Release the held task and let the loop collect it
+                            rm(block_file)
+                            @test dist_test_wait_for(() -> occursin("Task 1 completed", read(logfile, String)))
+                            stopped = dist_test_stop_loop(task)
+                            result = stopped ? fetch(task) : nothing
+                        end
+                    end
+                finally
+                    Sparrow.set_message_level(prev)
+                    rm(block_file; force = true)
+                    logtext = read(logfile, String)
+                    rm(logfile; force = true)
+                end
+
+                @test stopped
+                @test result isa InterruptException
+                @test occursin("Watching for real time data", logtext)
+                @test occursin("rt_b.nc assigned to task slot 1", logtext)
+                @test occursin("rt_done.nc already processed, skipping", logtext)
+                @test !occursin(".rt_hidden.nc assigned", logtext)
+                @test occursin("No slots opened in 1s", logtext)
+                @test !isempty(readdir(sentinel_dir))
+            end
+        end
+    end
+end
+
+@testset "run_workflow on multiple workers" begin
+    new_pids = dist_test_addprocs(2)
+    @everywhere new_pids using Sparrow
+    @everywhere new_pids @eval Sparrow.@workflow_type DistRangeTestWorkflow
+    original_stdout, original_stderr = stdout, stderr
+    try
+        mktempdir() do tmp
+            prefix = joinpath(tmp, "multi")
+            wf = dist_test_range_workflow(tmp)
+            parsed = Sparrow.parse_arguments(["wf.jl", "--datetime", "20240301", "--log_prefix", prefix])
+            status, _ = dist_test_logged() do
+                run_workflow(wf, parsed)
+            end
+            @test status === true
+            @test wf["num_workers"] == 2
+            @test isfile(prefix * ".log")
+            @test isfile(prefix * "_worker_1.log")
+            @test isfile(prefix * "_worker_2.log")
+            @test occursin("nothing to do", read(prefix * "_worker_1.log", String))
+        end
+    finally
+        redirect_stdout(original_stdout)
+        redirect_stderr(original_stderr)
+        rmprocs(new_pids)
+        sleep(0.5)
+    end
+end
+
+@testset "main runs a workflow file end to end" begin
+    # main() starts its own local workers and removes every worker on exit
+    @test workers() == [1]
+    mktempdir() do tmp
+        workflow_file = joinpath(tmp, "main_test_workflow.jl")
+        write(workflow_file, """
+        @workflow_type DistMainTestWorkflow
+        workflow = DistMainTestWorkflow(
+            base_working_dir = $(repr(joinpath(tmp, "work"))),
+            base_archive_dir = $(repr(joinpath(tmp, "archive"))),
+            base_data_dir = "/overridden/by/paths/file",
+            span_seconds = "1D",
+            steps = [("copy", PassThroughStep, "base_data", true)],
+        )
+        """)
+        paths_file = joinpath(tmp, "paths.jl")
+        write(paths_file, "base_data_dir = $(repr(joinpath(tmp, "data")))\n")
+
+        parsed = Sparrow.parse_arguments([workflow_file, "--num_workers", "1",
+                                          "--datetime", "20240301", "--paths_file", paths_file,
+                                          "--log_prefix", joinpath(tmp, "main_run"),
+                                          "--verbose", "1"])
+        original_stdout, original_stderr = stdout, stderr
+        prev = Sparrow.MSG_LEVEL[]
+        try
+            dist_test_logged(level = Sparrow.MSG_WARNING) do
+                Sparrow.main(parsed)
+            end
+        finally
+            redirect_stdout(original_stdout)
+            redirect_stderr(original_stderr)
+            Sparrow.set_message_level(prev)
+            length(workers()) > 1 || workers() == [1] || rmprocs(workers())
+        end
+        @test workers() == [1]
+        @test isfile(joinpath(tmp, "main_run.log"))
+        @test Base.invokelatest(getfield, Sparrow, :workflow)["base_data_dir"] == joinpath(tmp, "data")
+    end
 end

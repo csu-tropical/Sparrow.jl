@@ -28,7 +28,8 @@ jobs:
           - 'lts'   # Minimum supported (julia compat lower bound)
           - '1'     # Latest stable
         os:
-          - ubuntu-latest
+          # Pinned to match the lrose-core .deb installed below
+          - ubuntu-24.04
         arch:
           - x64
     steps:
@@ -38,11 +39,24 @@ jobs:
           version: ${{ matrix.version }}
           arch: ${{ matrix.arch }}
       - uses: julia-actions/cache@v2
+      # LROSE Radx tools (RadxConvert, RadxPrint) used by the Radx, grid, QC and merge steps
+      - name: Install LROSE Radx tools
+        env:
+          LROSE_VERSION: '20261006'
+        run: |
+          curl -sSfL -o lrose.deb "https://github.com/NCAR/lrose-core/releases/download/lrose-core-${LROSE_VERSION}/lrose-core-${LROSE_VERSION}.ubuntu_24.04.amd64.deb"
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./lrose.deb
+          rm lrose.deb
+          echo /usr/local/lrose/bin >> "$GITHUB_PATH"
+          /usr/local/lrose/bin/RadxPrint -h > /dev/null
       - uses: julia-actions/julia-buildpkg@v1
       # Distributed tests run here; live-access integration tests are in integration.yml
       - uses: julia-actions/julia-runtest@v1
         env:
           SPARROW_RUN_DISTRIBUTED_TESTS: 1
+          # Fail instead of skipping if the Radx tools are missing
+          SPARROW_REQUIRE_RADX: 1
       - uses: julia-actions/julia-processcoverage@v1
       - uses: codecov/codecov-action@v5
         with:

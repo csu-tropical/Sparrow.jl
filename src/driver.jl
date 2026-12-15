@@ -71,7 +71,7 @@ function setup_workers(parsed_args)
     if parsed_args["sge"]
         msg_info("Initializing Sparrow on SGE with $(num_workers) workers and $(Threads.nthreads()) threads")
         ClusterManagers.addprocs_sge(num_workers;
-            qsub_flags=`-q all.q -pe mpi $(num_threads) -m $(email_flags) -M $(email_address)`)
+            qsub_flags=`-q all.q -pe mpi $(num_workers) -m $(email_flags) -M $(email_address)`)
     elseif parsed_args["slurm"]
         msg_info("Initializing Sparrow on Slurm with $(num_workers) workers and $(Threads.nthreads()) threads")
         addprocs(SlurmClusterManager.SlurmManager())
