@@ -6,7 +6,7 @@
 [![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://csu-tropical.github.io/Sparrow.jl/dev/)
 [![Build Status](https://github.com/csu-tropical/Sparrow.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/csu-tropical/Sparrow.jl/actions/workflows/CI.yml?query=branch%3Amain)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![codecov](https://codecov.io/gh/csu-tropical/Daisho.jl/graph/badge.svg)](https://codecov.io/gh/csu-tropical/Sparrow.jl)
+[![codecov](https://codecov.io/gh/csu-tropical/Sparrow.jl/graph/badge.svg)](https://codecov.io/gh/csu-tropical/Sparrow.jl)
 
 ![Sparrow](images/Sparrow.png)
 
