@@ -9,6 +9,7 @@
 using Test
 using Sparrow
 using Dates
+using Distributed
 
 @workflow_type RealtimeE2EWorkflow
 
@@ -258,6 +259,54 @@ end
             # No local path (remote source) is always settled; a vanished file never is
             @test Sparrow.file_settled!(seen, "g", nothing, 5; at = 0.0)
             @test !Sparrow.file_settled!(seen, "h", joinpath(tmp, "missing"), 5; at = 0.0)
+        end
+    end
+
+    # Needs a real worker process, so it runs with the distributed tests
+    if get(ENV, "SPARROW_RUN_DISTRIBUTED_TESTS", "0") == "1"
+        @testset "checking a slot does not wait for a busy worker" begin
+            pids = addprocs(1; exeflags = "--project=$(Base.active_project())")
+            try
+                # Two steps: the macro can only be expanded once Sparrow is loaded
+                Distributed.remotecall_eval(Main, pids, :(using Sparrow))
+                Distributed.remotecall_eval(Main, pids, :(@workflow_type RealtimeE2EWorkflow))
+                mktempdir() do tmp
+                    wf = rt_e2e_workflow(tmp; date_subdir = false)
+                    data_dir = mkpath(joinpath(tmp, "data"))
+                    name = "sweep.raw"
+                    write(joinpath(data_dir, name), "x")
+                    slot = findfirst(==(pids[1]), workers())
+
+                    # Occupy the worker with work that never yields, as a long
+                    # computation does, then queue a file behind it
+                    busy = remotecall(pids[1]) do
+                        t = time()
+                        while time() - t < 8
+                        end
+                        return true
+                    end
+                    sleep(0.5)
+                    tasks = Array{Distributed.Future}(undef, length(workers()))
+                    filequeue = fill("none", length(workers()))
+                    prev = Sparrow.MSG_LEVEL[]
+                    Sparrow.set_message_level(Sparrow.MSG_ERROR)
+                    try
+                        Sparrow.assign_to_slot!(tasks, filequeue, slot, name, wf;
+                                                path = joinpath(data_dir, name))
+                        elapsed = @elapsed status = Sparrow.check_and_fetch_task!(
+                            tasks, filequeue, slot, wf, Sparrow.archive_root_dir(wf))
+                        @test status == :running
+                        # The poller must be able to move on to other slots at once
+                        @test elapsed < 2
+                        @test fetch(busy)
+                        @test fetch(tasks[slot]) == "processed successfully"
+                    finally
+                        Sparrow.set_message_level(prev)
+                    end
+                end
+            finally
+                rmprocs(pids)
+            end
         end
     end
 end
