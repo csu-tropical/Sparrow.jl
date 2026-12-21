@@ -1266,7 +1266,11 @@ function check_and_fetch_task!(tasks, filequeue, t, workflow, archive_dir)
     if isready(tasks[t])
         try
             status = fetch(tasks[t])
-            msg_info("Task $t completed: $status at $(now(UTC))")
+            if status isa Exception
+                msg_warning("Task $t errored: $(safe_exception_string(status)) at $(now(UTC))")
+            else
+                msg_info("Task $t completed: $status at $(now(UTC))")
+            end
         catch e
             msg_warning("Task $t errored: $e at $(now(UTC))")
         end
@@ -1301,7 +1305,18 @@ and the processed markers are keyed by; `path` is where the poller found it.
 """
 function assign_to_slot!(tasks, filequeue, t, file, workflow; path=nothing)
     filequeue[t] = file
-    tasks[t] = get_from(workers()[t], :(process_realtime_file($(workflow), $(file), $(path))))
+    remote = get_from(workers()[t], :(process_realtime_file($(workflow), $(file), $(path))))
+    # Keep the result in a future owned by this process. Asking a remote future
+    # whether it is ready is itself a call to the worker, which a worker busy with
+    # a long computation does not answer until it is done; the poller would stall
+    # on that slot and leave the other workers idle.
+    result = Distributed.Future()
+    @async put!(result, try
+        fetch(remote)
+    catch e
+        e
+    end)
+    tasks[t] = result
     msg_info("$file assigned to task slot $t at $(now(UTC))")
     flush(stdout)
     return nothing
