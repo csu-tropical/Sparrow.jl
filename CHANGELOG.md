@@ -4,7 +4,7 @@ All notable changes to Sparrow.jl are documented in this file.
 The project follows [Semantic Versioning](https://semver.org/); while the
 major version is 0, minor-version bumps may contain breaking changes.
 
-## Unreleased
+## [0.3.1] - 2026-12-21
 
 ### Added
 
@@ -29,7 +29,7 @@ major version is 0, minor-version bumps may contain breaking changes.
   it is in a long computation, so the poller stalled on that slot and left
   other workers idle. Task results are now tracked on the main process.
 
-## [0.3.0] - unreleased
+## [0.3.0] - 2026-12-16
 
 First release registered in the Julia General registry. Sparrow and all of its
 companion packages (Daisho, Ronin, Springsteel) now install with
