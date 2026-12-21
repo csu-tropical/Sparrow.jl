@@ -132,6 +132,9 @@ workflow = MyWorkflow(
 **Parameters Required:**
 - `ronin_config`: Path to Ronin configuration file (JLD2 format)
 
+**Optional Parameters:**
+- `ronin_model_dir`: Directory holding the trained model files on this machine. A Ronin config records the full paths the models had when it was saved; with this set, the same file names are looked up here instead, so a config can be used unchanged on another machine.
+
 **Optional Parameters (NOAA P-3 tail radar):**
 - `apply_p3_dbz_offset`: Set to `true` to apply the P-3 near-range reflectivity offset before QC (default `false`). Use it with Ronin models trained on corrected data.
 - `aircraft`: `"P3"` to identify N42 or N43 from each file name, or `"N42"` / `"N43"` to set it for every file. Required when the offset is on; other aircraft are skipped with a warning.

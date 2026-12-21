@@ -4,6 +4,13 @@ All notable changes to Sparrow.jl are documented in this file.
 The project follows [Semantic Versioning](https://semver.org/); while the
 major version is 0, minor-version bumps may contain breaking changes.
 
+## Unreleased
+
+### Added
+
+- `ronin_model_dir` for `RoninQCStep`: where the trained model files are on
+  this machine, overriding the paths saved in the Ronin config.
+
 ## [0.3.0] - unreleased
 
 First release registered in the Julia General registry. Sparrow and all of its
