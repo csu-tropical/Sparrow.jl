@@ -19,6 +19,19 @@ function Sparrow.workflow_step(workflow::RealtimeE2EWorkflow, ::Type{RealtimeE2E
     error("deliberate failure")
 end
 
+# A stand-in for a remote source (S3, HTTP): files live in `dir`, are listed
+# by name whatever the date, and are "downloaded" by copying. Records fetches.
+struct RealtimeE2ERemoteSource <: Sparrow.DataSource
+    dir::String
+    fetched::Vector{String}
+end
+Sparrow.is_remote(::RealtimeE2ERemoteSource) = true
+Sparrow.discover_files(source::RealtimeE2ERemoteSource, date::String) = sort(readdir(source.dir); rev = true)
+function Sparrow.fetch_file(source::RealtimeE2ERemoteSource, filename::String, dest_dir::String, date::String)
+    push!(source.fetched, filename)
+    return cp(joinpath(source.dir, filename), joinpath(dest_dir, filename))
+end
+
 function rt_e2e_workflow(tmp; kwargs...)
     return RealtimeE2EWorkflow(;
         base_data_dir = joinpath(tmp, "data"),
@@ -241,6 +254,30 @@ end
         end
     end
 
+    @testset "a file from a remote source is fetched and processed alone" begin
+        mktempdir() do tmp
+            remote = mkpath(joinpath(tmp, "remote"))
+            source = RealtimeE2ERemoteSource(remote, String[])
+            wf = rt_e2e_workflow(tmp; data_source = source)
+            scan_time = now(UTC) - Dates.Second(10)
+            name = "cfrad.$(Dates.format(scan_time, "YYYYmmdd_HHMMSS")).nc"
+            # A neighbour inside the same window must not be pulled in with it
+            other = "cfrad.$(Dates.format(scan_time + Dates.Second(5), "YYYYmmdd_HHMMSS")).nc"
+            write(joinpath(remote, name), "sweep")
+            write(joinpath(remote, other), "sweep")
+
+            status = redirect_stdout(devnull) do
+                Sparrow.process_realtime_file(wf, name)
+            end
+
+            @test status == "processed successfully"
+            @test source.fetched == [name]
+            @test rt_e2e_archived(tmp) == [name]
+            @test Sparrow.check_processed(wf, name, Sparrow.archive_root_dir(wf))
+            @test !Sparrow.check_processed(wf, other, Sparrow.archive_root_dir(wf))
+        end
+    end
+
     @testset "file_settled!" begin
         mktempdir() do tmp
             path = joinpath(tmp, "f")
@@ -258,6 +295,9 @@ end
             # No local path (remote source) is always settled; a vanished file never is
             @test Sparrow.file_settled!(seen, "g", nothing, 5; at = 0.0)
             @test !Sparrow.file_settled!(seen, "h", joinpath(tmp, "missing"), 5; at = 0.0)
+            # A path that cannot be examined at all is not settled either
+            @test !Sparrow.file_settled!(seen, "i", "bad\0path", 5; at = 0.0)
+            @test !haskey(seen, "i")
         end
     end
 end
