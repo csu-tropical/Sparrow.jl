@@ -426,6 +426,32 @@ its current directory created for it; a placeholder layout is left to the data
 writer, so the poller never litters an hourly or per-minute tree with empty
 directories.
 
+Each file the poller finds that has no processed marker is handed to a worker,
+which runs the workflow steps on that file alone, over a window that starts at
+the file's own time (its scan start, else the timestamp in its name, else the
+current time) and lasts `span_seconds`. A file is therefore processed whenever
+it shows up: late, in a burst after a transfer outage, or replayed from an
+earlier date into a flat directory. When the steps finish and something was
+archived, the file is marked processed.
+
+Realtime behaviour is tuned with these workflow parameters:
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `poll_interval` | 5 | Seconds between looks at the data directory |
+| `queue_timeout` | 600 | Seconds a file may wait for a free worker |
+| `retry_on_failure` | `false` | Keep a file queued if no worker freed up in time |
+| `max_file_retries` | 3 | Failed attempts before a file is left alone |
+| `file_settle_seconds` | 0 | Only dispatch a file once its size has been unchanged this long |
+
+An attempt fails if a step raises, or if the workflow has archive steps and
+nothing was archived for the file. The count is kept in
+`<archive root>/.sparrow/<WorkflowType>_<file>.failed`; delete that file to have
+the input tried again. `file_settle_seconds` is for data written in place (for
+example with `cp`); tools that write a hidden temporary name and rename it when
+complete, such as `rsync`, need no settling time because hidden files are
+ignored.
+
 Two things are deliberately unaffected:
 
 - **The working tree.** `base_working_dir/<random>/<step>/YYYYMMDD/` is fixed;

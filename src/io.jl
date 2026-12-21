@@ -1,7 +1,8 @@
 # IO helper functions and workflow steps
 
 function initialize_working_dirs(workflow::SparrowWorkflow, date;
-                                  start_time::DateTime=DateTime(1970), stop_time::DateTime=DateTime(2100))
+                                  start_time::DateTime=DateTime(1970), stop_time::DateTime=DateTime(2100),
+                                  only_files::Union{Nothing,Vector{String}}=nothing)
 
     # Set up the working directories
     base_working_dir = workflow["base_working_dir"]
@@ -12,7 +13,8 @@ function initialize_working_dirs(workflow::SparrowWorkflow, date;
     # This directory holds raw data from the base_data_dir, which may be in SIGMET format or already converted to CfRadial
     working_dir = joinpath(temp_dir, "base_data", date)
     mkpath(working_dir)
-    link_base_data(date, workflow, working_dir; start_time=start_time, stop_time=stop_time)
+    link_base_data(date, workflow, working_dir; start_time=start_time, stop_time=stop_time,
+                   only_files=only_files)
 
     for (step_name, step_type, input_name, archive) in workflow["steps"]
         step_dir = joinpath(temp_dir, step_name, date)
@@ -72,8 +74,13 @@ function archive_workflow(workflow::SparrowWorkflow, temp_dir, date;
     return processed_files
 end
 
+# `only_files` (realtime mode) names the exact inputs to link: full paths for a
+# local source, file names for a remote one. The data source is then not listed
+# and the time window is not applied, since the caller built the window from the
+# files themselves.
 function link_base_data(date, workflow, raw_working_dir;
-                        start_time::DateTime=DateTime(1970), stop_time::DateTime=DateTime(2100))
+                        start_time::DateTime=DateTime(1970), stop_time::DateTime=DateTime(2100),
+                        only_files::Union{Nothing,Vector{String}}=nothing)
 
     # The processed-file markers live at the stable archive root, which does not
     # depend on the date or the directory unit.
@@ -101,7 +108,10 @@ function link_base_data(date, workflow, raw_working_dir;
         # data_source with no pattern of its own still honours the workflow's.
         remote_files = filter_by_file_pattern(resolve_file_pattern(workflow), remote_files)
         # Filter by time window to avoid downloading the entire day
-        if start_time > DateTime(1970) && stop_time < DateTime(2100)
+        if only_files !== nothing
+            wanted = Set(basename.(only_files))
+            remote_files = filter(f -> basename(f) in wanted, remote_files)
+        elseif start_time > DateTime(1970) && stop_time < DateTime(2100)
             remote_files = _filter_files_by_time(remote_files, start_time, stop_time)
             msg_info("Filtered to $(length(remote_files)) files in time window $(start_time) to $(stop_time)")
         end
@@ -155,7 +165,11 @@ function link_base_data(date, workflow, raw_working_dir;
         else
             window_start, window_stop = _date_window(_date_string(date))
         end
-        data_files, found_dir = _list_unit_files(source, window_start, window_stop)
+        if only_files !== nothing
+            data_files, found_dir = filter(isfile, only_files), true
+        else
+            data_files, found_dir = _list_unit_files(source, window_start, window_stop)
+        end
         # As above: apply the workflow's file_pattern on top of the source's own
         # (for the default LocalDirSource, get_data_source already gave it the
         # same pattern, so this is a harmless no-op second pass).
@@ -169,7 +183,7 @@ function link_base_data(date, workflow, raw_working_dir;
             return
         end
         # Filter by time window so chunked runs only see their own files
-        if start_time > DateTime(1970) && stop_time < DateTime(2100)
+        if only_files === nothing && start_time > DateTime(1970) && stop_time < DateTime(2100)
             data_files = _filter_files_by_time(data_files, start_time, stop_time)
         end
         for file in data_files

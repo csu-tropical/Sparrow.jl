@@ -26,7 +26,7 @@ include("grid.jl")
 include("hybrid.jl")
 include("utility.jl")
 
-export @workflow_type, @workflow_types, @workflow_step, assign_workers, run_workflow, process_workflow
+export @workflow_type, @workflow_types, @workflow_step, assign_workers, run_workflow, process_workflow, process_realtime_file
 export SparrowWorkflow, workflow_step, get_param, get_daisho_params
 export DataSource, LocalDirSource, S3BucketSource, HTTPDirSource
 export NEXRADSource, RTMASource, NBMSource, MRMSSource
