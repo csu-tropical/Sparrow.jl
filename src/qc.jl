@@ -34,12 +34,17 @@ end
 # pointing at different configs don't share an entry.
 const RONIN_CACHE = Dict{String,NamedTuple}()
 
-function _get_ronin_resources(config_path::String)
-    key = abspath(config_path)
+function _get_ronin_resources(config_path::String, model_dir::Union{AbstractString,Nothing}=nothing)
+    key = model_dir === nothing ? abspath(config_path) : abspath(config_path) * "|" * abspath(model_dir)
     cached = get(RONIN_CACHE, key, nothing)
     cached === nothing || return cached
     msg_info("Loading Ronin config, models, and metadata from $config_path (one-time per worker)...")
     config = load_config(config_path)
+    # The config records where the models were when it was saved, which is
+    # usually another machine; look for the same file names in model_dir instead.
+    if model_dir !== nothing
+        config.model_output_paths = [joinpath(model_dir, basename(p)) for p in config.model_output_paths]
+    end
     # One JLD2 read per model that yields both the model and metadata.
     metadata = [Ronin.load_model_with_metadata(p, config.task_mode)
                 for p in config.model_output_paths]
@@ -109,7 +114,7 @@ function workflow_step(workflow::SparrowWorkflow, ::Type{RoninQCStep}, input_dir
             cp(src, dst; follow_symlinks=true)
         end
         apply_p3_offset_if_needed!(workflow, output_files)
-        cached = _get_ronin_resources(workflow["ronin_config"])
+        cached = _get_ronin_resources(workflow["ronin_config"], get_param(workflow, "ronin_model_dir", nothing))
         composite_QC(cached.config, output_files, cached.models, cached.metadata)
     end
 end

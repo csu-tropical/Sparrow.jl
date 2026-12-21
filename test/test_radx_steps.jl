@@ -406,6 +406,33 @@ end
                 @test vv_qc[kept] == vv[kept]
             end
 
+            # A config saved on another machine names model files that are not
+            # there; ronin_model_dir says where they are on this one
+            moved = mkpath(joinpath(dir, "moved"))
+            cp(joinpath(dir, "model.jld2"), joinpath(moved, "model.jld2"))
+            away_config = deepcopy(config)
+            away_config.model_output_paths = ["/somewhere/else/model.jld2"]
+            away_path = joinpath(dir, "ronin_config_away.jld2")
+            Ronin.save_config(away_path, away_config)
+            try
+                @test_throws Exception _radx_step_capture(() -> Sparrow._get_ronin_resources(away_path))
+                relocated, _ = _radx_step_capture(() -> Sparrow._get_ronin_resources(away_path, moved))
+                @test relocated.config.model_output_paths == [joinpath(moved, "model.jld2")]
+                @test relocated.models[1] isa Ronin.DecisionTree.RandomForestClassifier
+                # Cached separately from the same config without a model directory
+                @test Sparrow._get_ronin_resources(away_path, moved) === relocated
+
+                moved_out = mkpath(joinpath(dir, "out_moved"))
+                wf_moved = RadxStepTestWorkflow(ronin_config = away_path, ronin_model_dir = moved)
+                _radx_step_run(wf_moved, RoninQCStep, in_dir, moved_out;
+                    start_time = _radx_step_t(12, 0), stop_time = _radx_step_t(12, 10))
+                NCDataset(joinpath(moved_out, "cfrad.20240903_120008.nc")) do ds
+                    @test haskey(ds, "VV_QC")
+                end
+            finally
+                filter!(kv -> !startswith(kv.first, abspath(away_path)), Sparrow.RONIN_CACHE)
+            end
+
             # No files in the window: nothing is copied and Ronin is not invoked
             empty_out = mkpath(joinpath(dir, "out_empty"))
             _radx_step_run(wf, RoninQCStep, in_dir, empty_out;

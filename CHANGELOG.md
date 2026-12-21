@@ -6,6 +6,16 @@ major version is 0, minor-version bumps may contain breaking changes.
 
 ## Unreleased
 
+### Added
+
+- `ronin_model_dir` for `RoninQCStep`: where the trained model files are on
+  this machine, overriding the paths saved in the Ronin config.
+- `max_file_retries` (default 3): a realtime file whose run raises, or archives
+  nothing, is retried this many times and then left alone. Attempts are counted
+  in a `.failed` file next to the processed markers.
+- `file_settle_seconds` (default 0): hold a realtime file back until its size
+  has stopped changing, for data that is written in place.
+
 ### Fixed
 
 - **Realtime mode processes the file it detects.** The poller used to start a
@@ -14,19 +24,10 @@ major version is 0, minor-version bumps may contain breaking changes.
   marked processed, and was dispatched again on every poll. Each detected file
   is now handed to the new `process_realtime_file`, which runs the steps on that
   file alone over a window starting at the file's own time.
-
 - **The realtime poller no longer waits on busy workers.** Checking whether a
   slot's task had finished asked the worker itself, which does not answer while
   it is in a long computation, so the poller stalled on that slot and left
   other workers idle. Task results are now tracked on the main process.
-
-### Added
-
-- `max_file_retries` (default 3): a realtime file whose run raises, or archives
-  nothing, is retried this many times and then left alone. Attempts are counted
-  in a `.failed` file next to the processed markers.
-- `file_settle_seconds` (default 0): hold a realtime file back until its size
-  has stopped changing, for data that is written in place.
 
 ## [0.3.0] - unreleased
 
