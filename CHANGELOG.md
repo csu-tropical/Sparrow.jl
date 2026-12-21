@@ -4,6 +4,25 @@ All notable changes to Sparrow.jl are documented in this file.
 The project follows [Semantic Versioning](https://semver.org/); while the
 major version is 0, minor-version bumps may contain breaking changes.
 
+## Unreleased
+
+### Fixed
+
+- **Realtime mode processes the file it detects.** The poller used to start a
+  run over `[now, now + span_seconds)` without telling the worker which file it
+  had found, so a file that had just arrived fell outside the window, was never
+  marked processed, and was dispatched again on every poll. Each detected file
+  is now handed to the new `process_realtime_file`, which runs the steps on that
+  file alone over a window starting at the file's own time.
+
+### Added
+
+- `max_file_retries` (default 3): a realtime file whose run raises, or archives
+  nothing, is retried this many times and then left alone. Attempts are counted
+  in a `.failed` file next to the processed markers.
+- `file_settle_seconds` (default 0): hold a realtime file back until its size
+  has stopped changing, for data that is written in place.
+
 ## [0.3.0] - unreleased
 
 First release registered in the Julia General registry. Sparrow and all of its

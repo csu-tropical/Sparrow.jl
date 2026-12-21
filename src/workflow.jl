@@ -1293,30 +1293,32 @@ function check_and_fetch_task!(tasks, filequeue, t, workflow, archive_dir)
 end
 
 """
-    assign_to_slot!(tasks, filequeue, t, file, workflow) → Nothing
+    assign_to_slot!(tasks, filequeue, t, file, workflow; path=nothing) → Nothing
 
-Assign `file` to task slot `t` and start processing on the corresponding worker.
+Assign `file` to task slot `t` and start processing it on the corresponding
+worker with [`process_realtime_file`](@ref). `file` is the basename the queue
+and the processed markers are keyed by; `path` is where the poller found it.
 """
-function assign_to_slot!(tasks, filequeue, t, file, workflow)
+function assign_to_slot!(tasks, filequeue, t, file, workflow; path=nothing)
     filequeue[t] = file
-    tasks[t] = get_from(workers()[t], :(process_workflow($(workflow))))
+    tasks[t] = get_from(workers()[t], :(process_realtime_file($(workflow), $(file), $(path))))
     msg_info("$file assigned to task slot $t at $(now(UTC))")
     flush(stdout)
     return nothing
 end
 
 """
-    find_open_slot!(tasks, filequeue, file, workflow, archive_dir) → Int
+    find_open_slot!(tasks, filequeue, file, workflow, archive_dir; path=nothing) → Int
 
 Scan all task slots, clearing finished ones via `check_and_fetch_task!`.
 If an open slot is found, assign the file and return the slot index.
 Returns -1 if no slot is available.
 """
-function find_open_slot!(tasks, filequeue, file, workflow, archive_dir)
+function find_open_slot!(tasks, filequeue, file, workflow, archive_dir; path=nothing)
     for t in 1:length(tasks)
         slot_status = check_and_fetch_task!(tasks, filequeue, t, workflow, archive_dir)
         if slot_status != :running
-            assign_to_slot!(tasks, filequeue, t, file, workflow)
+            assign_to_slot!(tasks, filequeue, t, file, workflow; path=path)
             return t
         end
     end
@@ -1324,12 +1326,12 @@ function find_open_slot!(tasks, filequeue, file, workflow, archive_dir)
 end
 
 """
-    wait_for_slot!(tasks, filequeue, file, workflow, archive_dir, timeout) → Int
+    wait_for_slot!(tasks, filequeue, file, workflow, archive_dir, timeout; path=nothing) → Int
 
 Block with `sleep(1)` polling until a task slot opens or `timeout` seconds elapse.
 Logs progress every 60 seconds. Returns slot index or -1 on timeout.
 """
-function wait_for_slot!(tasks, filequeue, file, workflow, archive_dir, timeout)
+function wait_for_slot!(tasks, filequeue, file, workflow, archive_dir, timeout; path=nothing)
     msg_info("Queue full, waiting to schedule $file")
     flush(stdout)
     waiting_time = 0
@@ -1341,7 +1343,7 @@ function wait_for_slot!(tasks, filequeue, file, workflow, archive_dir, timeout)
         for t in 1:length(tasks)
             slot_status = check_and_fetch_task!(tasks, filequeue, t, workflow, archive_dir)
             if slot_status != :running
-                assign_to_slot!(tasks, filequeue, t, file, workflow)
+                assign_to_slot!(tasks, filequeue, t, file, workflow; path=path)
                 msg_info("Task slot $t opened up for $file at $(now(UTC))")
                 return t
             end
@@ -1370,6 +1372,30 @@ function clear_finished_tasks!(tasks, filequeue, workflow, archive_dir)
 end
 
 """
+    file_settled!(seen, file, path, settle_seconds; at=time()) → Bool
+
+Whether the file at `path` has kept the same size for at least `settle_seconds`,
+as observed over successive calls. `seen` maps `file` to the size last observed
+and the time it was first observed at that size, and is updated here. A file
+with no local path (remote source) is always settled; one that cannot be read
+is not.
+"""
+function file_settled!(seen::AbstractDict, file::AbstractString, path, settle_seconds; at::Real=time())
+    path === nothing && return true
+    size = try
+        filesize(path)
+    catch
+        return false
+    end
+    entry = get(seen, file, nothing)
+    if entry === nothing || entry[1] != size
+        seen[file] = (size, Float64(at))
+        return false
+    end
+    return at - entry[2] >= settle_seconds
+end
+
+"""
     assign_workers(workflow::SparrowWorkflow)
 
 Distribute files across available workers for parallel processing.
@@ -1388,6 +1414,10 @@ Files are organized by time windows and assigned to workers as they become avail
 - `poll_interval` (default 5): Seconds between polling cycles
 - `queue_timeout` (default 600): Max seconds to wait for a queue slot
 - `retry_on_failure` (default false): If true, requeue timed-out files
+- `max_file_retries` (default 3): Stop dispatching a file after this many failed attempts
+- `file_settle_seconds` (default 0): Only dispatch a local file once its size has been
+  unchanged for this long, for data that is written in place rather than renamed into
+  the directory when complete. 0 dispatches a file as soon as it is seen.
 
 # See Also
 - [`process_workflow`](@ref)
@@ -1411,6 +1441,10 @@ function assign_workers(workflow::SparrowWorkflow)
         poll_interval = get_param(workflow, "poll_interval", 5)
         queue_timeout = get_param(workflow, "queue_timeout", 600)
         retry_on_failure = get_param(workflow, "retry_on_failure", false)
+        max_file_retries = get_param(workflow, "max_file_retries", 3)
+        file_settle_seconds = get_param(workflow, "file_settle_seconds", 0)
+        # Size of each not-yet-dispatched file and when it was first seen at that size
+        settle_seen = Dict{String,Tuple{Int,Float64}}()
 
         # Get data source (LocalDirSource if not explicitly set)
         source = get_data_source(workflow)
@@ -1440,6 +1474,10 @@ function assign_workers(workflow::SparrowWorkflow)
                 poll_start = poll_stop - Dates.Second(span_seconds)
                 radar_date = Dates.format(poll_stop, "YYYYmmdd")
 
+                # Where each polled file lives, so the worker is handed the file
+                # itself rather than having to find it again by time window
+                file_paths = Dict{String,String}()
+
                 # Get files to process: retry queue first, then new files
                 files_to_process = String[]
                 if retry_on_failure && !isempty(retry_queue)
@@ -1465,7 +1503,11 @@ function assign_workers(workflow::SparrowWorkflow)
                     new_files = String[]
                     for raw_dir in unit_dirs(source, poll_start, poll_stop)
                         isdir(raw_dir) || continue
-                        append!(new_files, poll_directory(raw_dir))
+                        for name in poll_directory(raw_dir)
+                            # Two unit directories could hold the same basename; keep the first
+                            haskey(file_paths, name) || (file_paths[name] = joinpath(raw_dir, name))
+                            push!(new_files, name)
+                        end
                     end
                     # Files are keyed by basename downstream, so de-duplicate
                     unique!(new_files)
@@ -1501,16 +1543,28 @@ function assign_workers(workflow::SparrowWorkflow)
                         msg_trace("$file is in the queue, skipping...")
                         continue
                     end
+                    if failure_count(workflow, file, base_archive_dir) >= max_file_retries
+                        msg_trace("$file failed $max_file_retries times, skipping...")
+                        continue
+                    end
+
+                    path = get(file_paths, file, nothing)
+                    if file_settle_seconds > 0 &&
+                       !file_settled!(settle_seen, file, path, file_settle_seconds)
+                        msg_trace("$file is still settling, skipping...")
+                        continue
+                    end
+                    delete!(settle_seen, file)
 
                     msg_debug("New file detected: $file")
                     msg_debug("Current queue: $filequeue")
                     flush(stdout)
 
                     # Try to find an open slot
-                    slot = find_open_slot!(tasks, filequeue, file, workflow, base_archive_dir)
+                    slot = find_open_slot!(tasks, filequeue, file, workflow, base_archive_dir; path=path)
                     if slot == -1
                         # All slots busy — wait for one to open
-                        slot = wait_for_slot!(tasks, filequeue, file, workflow, base_archive_dir, queue_timeout)
+                        slot = wait_for_slot!(tasks, filequeue, file, workflow, base_archive_dir, queue_timeout; path=path)
                         if slot == -1
                             if retry_on_failure
                                 push!(retry_queue, file)
@@ -1777,6 +1831,86 @@ function process_workflow(workflow::SparrowWorkflow)
 end
 
 """
+    realtime_file_time(path) → DateTime
+
+Time a realtime input file belongs to: its scan start (see [`get_scan_start`](@ref),
+the same time the workflow steps filter on), else the timestamp in its name, else
+the current time.
+"""
+function realtime_file_time(path::AbstractString)
+    scan_start = get_scan_start(path)
+    scan_start > DateTime(1970) && return scan_start
+    name_time = _parse_filename_time(String(basename(path)))
+    name_time === nothing || return name_time
+    msg_warning("No time found for $(basename(path)), using the current time")
+    return now(UTC)
+end
+
+"""
+    process_realtime_file(workflow, file, path=nothing) → String
+
+Run the workflow on one file found by the realtime poller. `file` is its
+basename and `path` its location in a local data source (unused for a remote
+source, which fetches by name).
+
+The processing window starts at the file's own time ([`realtime_file_time`](@ref))
+and lasts `span_seconds`, and only this file is linked into the working
+directory, so a file is processed whenever it arrives: late, in a burst, or
+replayed from an earlier date. On success the file is marked processed.
+
+A run that raises, or that archives nothing although the workflow has archive
+steps, counts as a failed attempt (see [`record_failure`](@ref)); the file stays
+unmarked so the poller tries it again until `max_file_retries` is reached.
+
+# Returns
+- `"processed successfully"`
+- `"not processed due to missing data"` if the file is no longer there
+- `"no output"` if nothing was archived
+"""
+function process_realtime_file(workflow::SparrowWorkflow, file::AbstractString,
+                               path::Union{AbstractString,Nothing}=nothing)
+    source = get_data_source(workflow)
+    marker_dir = archive_root_dir(workflow)
+    if is_remote(source)
+        file_time = something(_parse_filename_time(String(file)), now(UTC))
+        only_files = String[file]
+    else
+        if path === nothing || !isfile(path)
+            msg_warning("Realtime file $file is not available, skipping...")
+            return "not processed due to missing data"
+        end
+        file_time = realtime_file_time(path)
+        only_files = String[path]
+    end
+
+    start_time = floor(file_time, Dates.Second)
+    stop_time = start_time + Dates.Second(resolve_span_seconds(workflow))
+    msg_info("Processing $file at $(Dates.format(start_time, "YYYYmmdd_HHMMSS"))...")
+
+    archived = String[]
+    processed = String[]
+    try
+        processed, archived = process_volume(workflow, start_time, stop_time; only_files=only_files)
+    catch
+        record_failure(workflow, file, marker_dir)
+        rethrow()
+    end
+
+    if isempty(archived) && any(step -> step[4], workflow["steps"])
+        record_failure(workflow, file, marker_dir)
+        msg_warning("No products were archived for $file")
+        flush(stdout)
+        return "no output"
+    end
+
+    mark_processed(workflow, [file], marker_dir)
+    mark_processed(workflow, processed, marker_dir)
+    mark_processed(workflow, archived, marker_dir)
+    flush(stdout)
+    return "processed successfully"
+end
+
+"""
     process_volume(workflow::SparrowWorkflow, start_time, stop_time)
 
 Internal function to process a single time volume through all workflow steps.
@@ -1788,14 +1922,19 @@ Internal function to process a single time volume through all workflow steps.
 
 # Description
 Executes all workflow steps in sequence for files within the specified time window.
+When `only_files` is given (realtime mode, see [`process_realtime_file`](@ref)),
+exactly those input files are linked into the working directory instead of
+everything the data source holds for the window.
 """
-function process_volume(workflow::SparrowWorkflow, start_time, stop_time)
+function process_volume(workflow::SparrowWorkflow, start_time, stop_time;
+                        only_files::Union{Nothing,Vector{String}}=nothing)
 
     date = Dates.format(start_time, "YYYYmmdd")
     processed_files = []
 
     # Set up the working directories
-    temp_dir = initialize_working_dirs(workflow, date; start_time=start_time, stop_time=stop_time)
+    temp_dir = initialize_working_dirs(workflow, date; start_time=start_time, stop_time=stop_time,
+                                       only_files=only_files)
 
     # The returned `input_files` is used by the caller to mark processed files.
     # link_base_data has already selected this chunk's inputs from the data
@@ -1925,4 +2064,42 @@ function mark_processed(workflow::SparrowWorkflow, files, archive_dir::String)
     for file in files
         touch(marker_path(workflow, archive_dir, file))
     end
+end
+
+# Path of the hidden failure record for `file`: the number of failed realtime
+# attempts so far, kept next to the processed markers so it is shared by every
+# worker and survives a restart.
+failure_path(workflow::SparrowWorkflow, archive_dir::String, file::AbstractString) =
+    marker_path(workflow, archive_dir, String(file)) * ".failed"
+
+"""
+    failure_count(workflow, file, archive_dir) → Int
+
+Number of failed realtime attempts recorded for `file` (0 if none).
+"""
+function failure_count(workflow::SparrowWorkflow, file::AbstractString, archive_dir::String)
+    path = failure_path(workflow, archive_dir, file)
+    isfile(path) || return 0
+    return something(tryparse(Int, strip(read(path, String))), 1)
+end
+
+"""
+    record_failure(workflow, file, archive_dir) → Int
+
+Record one more failed realtime attempt on `file` and return the new count.
+Once the count reaches the `max_file_retries` workflow parameter (default 3)
+the realtime poller stops dispatching the file. Delete the `.failed` file under
+`.sparrow` in the archive root to have it tried again.
+"""
+function record_failure(workflow::SparrowWorkflow, file::AbstractString, archive_dir::String)
+    mkpath(joinpath(archive_dir, ".sparrow"))
+    count = failure_count(workflow, file, archive_dir) + 1
+    write(failure_path(workflow, archive_dir, file), string(count))
+    max_retries = get_param(workflow, "max_file_retries", 3)
+    if count >= max_retries
+        msg_warning("Giving up on $file after $count failed attempts")
+    else
+        msg_warning("Attempt $count of $max_retries failed for $file")
+    end
+    return count
 end

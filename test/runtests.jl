@@ -110,6 +110,10 @@ end
     include("test_realtime.jl")
 end
 
+@testset "Realtime End to End" begin
+    include("test_realtime_e2e.jl")
+end
+
 @testset "Data Sources" begin
     include("test_data_sources.jl")
 end
